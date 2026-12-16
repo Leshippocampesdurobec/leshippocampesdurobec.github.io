@@ -32,7 +32,12 @@
 .agenda-page-footer a { display: inline-flex; align-items: center; gap: 7px; }
 .agenda-page-footer a:hover { color: var(--calendar-gold); text-decoration: underline; text-underline-offset: 4px; }
 
-.agenda-scope-selector { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
+.agenda-scope-selector { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+.agenda-scope-explanation { margin: 0 0 22px; color: #adc8ce; font-size: 13px; line-height: 1.7; }
+.calendar-link-notice { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 18px; margin-bottom: 16px; border: 1px solid rgba(146,215,233,.3); border-radius: 9px; background: rgba(3,26,42,.94); color: #cae4ed; font-size: 14px; line-height: 1.65; }
+.calendar-link-notice button { display: grid; flex-shrink: 0; place-items: center; width: 32px; height: 32px; border: 1px solid #416575; border-radius: 5px; }
+.calendar-event-participation { margin: 26px 0 22px; padding-top: 23px; border-top: 1px solid var(--calendar-line); }
+.calendar-event-participation .member-access-panel { margin: 0; }
 .agenda-scope-button { display: flex; align-items: center; gap: 13px; min-width: 0; padding: 18px 20px; border: 1px solid rgba(184, 211, 203, .2); border-radius: 12px; color: #b7cfc7; background: rgba(3, 30, 37, .82); text-align: left; min-height: 84px; cursor: pointer; transition: background .15s, border-color .15s; }
 .agenda-scope-button > svg { flex-shrink: 0; color: #8eb9ad; }
 .agenda-scope-button > span { min-width: 0; }
@@ -76,6 +81,7 @@
 .agenda-scope-button:focus-visible, .agenda-access-panel button:focus-visible, .agenda-access-panel a:focus-visible, .agenda-member-session button:focus-visible { outline: 2px solid var(--calendar-gold); outline-offset: 4px; }
 @keyframes agenda-loading-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .agenda-loading-icon { animation: none; } .agenda-scope-button { transition: none; } }
+@media (max-width: 1100px) { .agenda-scope-selector { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 960px) { .agenda-scope-button { padding: 16px 13px; gap: 10px; } .agenda-scope-button small { font-size: 12px; } .agenda-sign-in-panel { gap: 26px; grid-template-columns: minmax(0, 1fr) minmax(260px, 1fr); } .agenda-sign-in-form { padding: 20px; } }
 @media (max-width: 760px) {
   .agenda-scope-selector { gap: 7px; margin-bottom: 16px; }
