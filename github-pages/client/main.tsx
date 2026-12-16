@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import ClubWebsite from '../../app/site/ClubWebsite';
 import { ClubPage, ActivitiesPage } from '../../app/site/ClubPages';
 import ArchiveHub from '../../app/archives/ArchiveHub';
@@ -9,7 +9,9 @@ import AdminPage from '../../app/admin/AdminPage';
 import DocumentsPage from '../../app/documents/DocumentsPage';
 import PhotosVideosPage from '../../app/site/PhotosVideosPage';
 import MemberPage from '../../app/members/MemberPage';
+import MemberAccountSetup from '../../app/members/MemberAccountSetup';
 import { MemberSessionProvider } from '../../app/members/MemberSessionProvider';
+import { parseMemberAuthReturn, type MemberAuthAction } from '../../lib/member-account-auth';
 import { mediaUrl, siteUrl } from '../../lib/site-delivery';
 import '../../app/globals.css';
 import '../../app/ocean-background.css';
@@ -161,10 +163,74 @@ function SiteRoute() {
   return <RouteContent key={location.pathname + location.search} location={location}/>;
 }
 
+/** Read an Auth return once, before the site router can retain it in history. */
+function consumeMemberAuthReturn() {
+  const parsed = parseMemberAuthReturn(window.location.href);
+  if (parsed.cleanUrl !== window.location.href) window.history.replaceState(null, '', parsed.cleanUrl);
+  return parsed.action;
+}
+let initialMemberAuthAction: MemberAuthAction | null = null;
+
+function SiteApp() {
+  const sequence = useRef(0);
+  const [accountSetup, setAccountSetup] = useState<{ action: MemberAuthAction; id: number } | null>(() => {
+    const action = initialMemberAuthAction;
+    initialMemberAuthAction = null;
+    return action ? { action, id: 0 } : null;
+  });
+  useLayoutEffect(() => {
+    const show = (action: MemberAuthAction) => setAccountSetup({ action, id: ++sequence.current });
+    const receive = (event: Event) => {
+      const action = consumeMemberAuthReturn();
+      if (!action) {
+        if (event.type === 'popstate') setAccountSetup(null);
+        return;
+      }
+      // Capture runs before the ordinary router's hash/pop handlers.
+      event.stopImmediatePropagation();
+      show(action);
+    };
+    const followAuthLink = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !(event.target instanceof Element)) return;
+      const anchor = event.target.closest<HTMLAnchorElement>('a[href]');
+      if (!anchor || anchor.hasAttribute('download') || anchor.hasAttribute('data-native-navigation') || anchor.target && anchor.target !== '_self' || anchor.relList.contains('external')) return;
+      let target: URL;
+      try { target = new URL(anchor.href, window.location.href); } catch { return; }
+      if (target.origin !== window.location.origin || !knownRoute(target)) return;
+      const parsed = parseMemberAuthReturn(target.href);
+      if (!parsed.action) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const clean = new URL(parsed.cleanUrl);
+      if (!mayLeave(locationValue(), { pathname: clean.pathname, search: clean.search, hash: clean.hash, href: clean.href })) return;
+      window.history.replaceState(null, '', clean.href);
+      show(parsed.action);
+    };
+    window.addEventListener('hashchange', receive, true);
+    window.addEventListener('popstate', receive, true);
+    document.addEventListener('click', followAuthLink, true);
+    return () => {
+      window.removeEventListener('hashchange', receive, true);
+      window.removeEventListener('popstate', receive, true);
+      document.removeEventListener('click', followAuthLink, true);
+    };
+  }, []);
+  const returnToLogin = () => {
+    window.history.replaceState(null, '', siteUrl('/membres/'));
+    setAccountSetup(null);
+  };
+  // Password setup has its own temporary Auth session, never club permissions.
+  // Switching to this screen unmounts and clears any existing member provider.
+  return accountSetup
+    ? <MemberAccountSetup key={accountSetup.id} action={accountSetup.action} onReturn={returnToLogin}/>
+    : <MemberSessionProvider><SiteRoute/></MemberSessionProvider>;
+}
+
 const element = document.getElementById('root');
 if (!element) throw new Error('La zone d’affichage du site est absente.');
+initialMemberAuthAction = consumeMemberAuthReturn();
 document.body.classList.add('ocean-theme');
 const oceanScene = `url(${JSON.stringify(mediaUrl('/images/apnee-immersion.webp'))})`;
 document.documentElement.style.setProperty('--site-ocean-image', oceanScene);
 document.documentElement.style.setProperty('--apnea-scene', oceanScene);
-createRoot(element).render(<MemberSessionProvider><SiteRoute/></MemberSessionProvider>);
+createRoot(element).render(<SiteApp/>);
