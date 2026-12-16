@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import {
   GitHubPrivateClubClient, PrivateClubError, PRIVATE_CLUB_REPOSITORY,
-  PRIVATE_CLUB_MEMBERS_PATH, PRIVATE_CLUB_DOCUMENTS_PATH, PRIVATE_CLUB_DIPLOMAS_PATH, PRIVATE_CLUB_MAX_FILE_BYTES,
+  PRIVATE_CLUB_MEMBERS_PATH, PRIVATE_CLUB_DOCUMENTS_PATH, PRIVATE_CLUB_DIPLOMAS_PATH, PRIVATE_CLUB_CALENDAR_PATH, PRIVATE_CLUB_MAX_FILE_BYTES,
   validatePrivateMember, validatePrivateDocument, validatePrivateFile, validatePrivateDiploma,
-  validatePrivateMemberImport, previewPrivateMemberImport, matchesMemberDiplomas,
+  validatePrivateMemberImport, previewPrivateMemberImport, matchesMemberDiplomas, validatePrivateCalendarEvent, getMemberCalendarAccess,
 } from '../lib/github-private-club.ts';
 
 // Fictional records and an in-memory Git implementation. No network or real data.
@@ -32,6 +32,7 @@ function backend(options = {}) {
   const entries = [{ path: 'README.md', ...blob('Private test repository') }];
   if (!options.empty) entries.push({ path: PRIVATE_CLUB_MEMBERS_PATH, ...blob(serialize('members', options.members ?? [member], options.memberVersion ?? 1)) });
   if (options.diplomas) entries.push({ path: PRIVATE_CLUB_DIPLOMAS_PATH, ...blob(serialize('diplomas', options.diplomas)) });
+  if (options.calendarEvents) entries.push({ path: PRIVATE_CLUB_CALENDAR_PATH, ...blob(serialize('events', options.calendarEvents, options.calendarVersion ?? 1)) });
   if (options.withDocument) {
     entries.push({ path: PRIVATE_CLUB_DOCUMENTS_PATH, ...blob(serialize('documents', [document])) });
     entries.push({ path: filePath, ...blob(pngBytes) });
@@ -419,4 +420,131 @@ for (const changedRegister of ['members', 'diplomas']) {
   assert.ok(!api.calls.some(call => call.path.includes('/git/')), 'An admin label in a dossier cannot grant private GitHub access or load any member.');
   assert.equal(api.writes().length, 0);
 }
-console.log('Private club: private/admin access, legacy registers, diploma CRUD and filters, atomic assignment removal, idempotent imports, concurrent edits, document validation and token cleanup passed. No real network or member data.');
+
+const calendarUserId = '77777777-7777-4777-8777-777777777777';
+const trainingDiploma = { ...diplomaA, grantsTrainingAccess: true };
+const calendarMember = { ...member, calendarUserId, calendarEnabled: true, calendarCordir: true, diplomaIds: [diplomaIdA, diplomaIdB] };
+const deniedCalendar = { cordir: false, training: false };
+const rawPrivateEvent = { id: 'evenement-prive-fictif', title: 'Rendez-vous privé fictif', date: '2027-01-10', startTime: '19:30', endTime: '20:30', category: 'Vie du club', description: 'Contenu confidentiel fictif.', audience: 'cordir' };
+const privateEvent = validatePrivateCalendarEvent(rawPrivateEvent);
+
+assert.equal(member.calendarUserId, ''); assert.equal(member.calendarEnabled, false); assert.equal(member.calendarCordir, false);
+assert.equal(diplomaA.grantsTrainingAccess, false, 'Legacy diplomas never implicitly grant access.');
+assert.throws(() => validatePrivateMember({ ...member, calendarUserId: 'exemple@example.invalid' }), /identifiant/);
+assert.throws(() => validatePrivateMember({ ...member, calendarEnabled: 'true' }), /case à cocher/);
+assert.throws(() => validatePrivateDiploma({ ...diplomaA, grantsTrainingAccess: 1 }), /case à cocher/);
+assert.deepEqual(getMemberCalendarAccess(calendarMember, [trainingDiploma, diplomaB]), { cordir: true, training: true });
+assert.deepEqual(getMemberCalendarAccess({ ...calendarMember, calendarCordir: false }, [trainingDiploma, diplomaB]), { cordir: false, training: true });
+assert.deepEqual(getMemberCalendarAccess(calendarMember, [diplomaA, diplomaB]), { cordir: true, training: false });
+assert.deepEqual(getMemberCalendarAccess({ ...calendarMember, diplomaIds: [diplomaIdB] }, [trainingDiploma, diplomaB]), { cordir: true, training: false }, 'Only an assigned, explicitly flagged diploma can grant training access.');
+for (const override of [{ calendarEnabled: false }, { calendarUserId: '' }, { archived: true }]) assert.deepEqual(getMemberCalendarAccess({ ...calendarMember, ...override }, [trainingDiploma, diplomaB]), deniedCalendar);
+assert.deepEqual(getMemberCalendarAccess({ ...calendarMember, role: 'member', status: 'pending', level: '', training: [] }, [trainingDiploma, diplomaB]), { cordir: true, training: true }, 'Eligibility does not infer a rule from imported status, role, level or preparations.');
+assert.deepEqual(getMemberCalendarAccess({ ...member, role: 'admin', level: 'Entraîneur', groups: ['Cordir'] }, [trainingDiploma]), deniedCalendar);
+assert.deepEqual(getMemberCalendarAccess({ ...calendarMember, diplomaIds: [diplomaIdA, alternateDiplomaId] }, [trainingDiploma]), deniedCalendar, 'An unknown diploma reference fails closed for both private audiences.');
+
+{
+  const legacy = { id: memberId, firstName: 'Ancien', lastName: 'Fictif' };
+  const api = backend({ members: [legacy], diplomas: [{ id: diplomaIdA, name: 'Diplôme existant' }] });
+  const snapshot = await new GitHubPrivateClubClient(token, api.fetcher).load();
+  assert.deepEqual(snapshot.calendarEvents, []);
+  assert.equal(snapshot.members[0].calendarUserId, ''); assert.equal(snapshot.members[0].calendarEnabled, false); assert.equal(snapshot.members[0].calendarCordir, false);
+  assert.equal(snapshot.diplomas[0].grantsTrainingAccess, false);
+}
+{
+  const sameIdentity = { ...member, id: memberIdB, calendarUserId };
+  const duplicated = backend({ members: [{ ...member, calendarUserId }, sameIdentity] });
+  await assert.rejects(() => new GitHubPrivateClubClient(token, duplicated.fetcher).load(), /déjà lié/);
+  const api = backend({ members: [{ ...member, calendarUserId }] });
+  const client = new GitHubPrivateClubClient(token, api.fetcher), snapshot = await client.load();
+  await assert.rejects(() => client.saveMember(sameIdentity, snapshot), /déjà lié/);
+  assert.equal(api.writes().length, 0, 'One authenticated user cannot be linked to two member records, including through an admin write.');
+}
+{
+  const api = backend({ members: [calendarMember], diplomas: [trainingDiploma, diplomaB] });
+  const client = new GitHubPrivateClubClient(token, api.fetcher);
+  await client.saveDiploma(diplomaA, await client.load());
+  let current = await client.load();
+  assert.equal(getMemberCalendarAccess(current.members[0], current.diplomas).training, false, 'Removing a catalogue grant revokes eligibility.');
+  await client.saveDiploma(trainingDiploma, current);
+  await client.assignDiplomas([memberId], [diplomaIdA], 'remove', await client.load());
+  current = await client.load();
+  assert.equal(getMemberCalendarAccess(current.members[0], current.diplomas).training, false, 'Removing the last granting assignment revokes eligibility.');
+  await client.assignDiplomas([memberId], [diplomaIdA], 'add', current);
+  current = await client.load();
+  assert.equal(getMemberCalendarAccess(current.members[0], current.diplomas).training, true);
+  await client.deleteDiploma(diplomaIdA, current);
+  current = await client.load();
+  assert.deepEqual(getMemberCalendarAccess(current.members[0], current.diplomas), { cordir: true, training: false }, 'Atomic diploma deletion revokes training while preserving independent Cordir access.');
+  await client.archiveMember(memberId, true, current);
+  current = await client.load();
+  assert.deepEqual(getMemberCalendarAccess(current.members[0], current.diplomas), deniedCalendar);
+}
+for (const override of [{ calendarUserId }, { calendarEnabled: true }, { calendarCordir: true }]) {
+  assert.throws(() => validatePrivateMemberImport({ version: 1, members: [{ ...member, ...override }], diplomas: [] }), /import ne peut pas attribuer/);
+}
+assert.throws(() => validatePrivateMemberImport({ version: 1, members: [], diplomas: [trainingDiploma] }), /import ne peut pas attribuer/);
+{
+  const api = backend({ members: [calendarMember], diplomas: [trainingDiploma, diplomaB] });
+  const client = new GitHubPrivateClubClient(token, api.fetcher);
+  const payload = validatePrivateMemberImport({ version: 1, members: [{ ...member, diplomaIds: [diplomaIdA] }, { ...member, id: memberIdB, firstName: 'Autre', diplomaIds: [diplomaIdA] }], diplomas: [diplomaA] });
+  const imported = await client.importMembers(payload, await client.load());
+  assert.equal(imported.added, 1); assert.equal(imported.skipped, 1);
+  const current = await client.load();
+  assert.equal(current.members[0].calendarUserId, calendarUserId); assert.equal(current.members[0].calendarEnabled, true); assert.equal(current.diplomas[0].grantsTrainingAccess, true);
+  assert.deepEqual(getMemberCalendarAccess(current.members[1], current.diplomas), deniedCalendar, 'An import cannot enable a new account even when matching an existing diploma that grants access.');
+}
+
+assert.equal(privateEvent.audience, 'cordir'); assert.equal(privateEvent.startTime, '19:30'); assert.equal(privateEvent.updatedAt, '');
+for (const audience of [undefined, 'public', '', 'all']) assert.throws(() => validatePrivateCalendarEvent({ ...rawPrivateEvent, audience }), /agenda privé/);
+assert.throws(() => validatePrivateCalendarEvent({ ...rawPrivateEvent, id: undefined }), /identifiant/);
+assert.throws(() => validatePrivateCalendarEvent({ ...rawPrivateEvent, date: '2027-02-29' }), /date valide/);
+assert.throws(() => validatePrivateCalendarEvent({ ...rawPrivateEvent, startTime: '24:00' }), /heure valide/);
+assert.throws(() => validatePrivateCalendarEvent({ ...rawPrivateEvent, endTime: '18:00' }), /postérieure/);
+assert.throws(() => validatePrivateCalendarEvent({ ...rawPrivateEvent, date: '2027-03-28', startTime: '02:30', endTime: '04:00' }), /n’existe pas/);
+assert.throws(() => validatePrivateCalendarEvent({ ...rawPrivateEvent, date: '2026-10-25', startTime: '02:30', endTime: '04:00' }), /ambiguë/);
+assert.throws(() => validatePrivateCalendarEvent({ ...rawPrivateEvent, sourceUrl: 'javascript:alert(1)' }), /HTTPS/);
+assert.throws(() => validatePrivateCalendarEvent({ ...rawPrivateEvent, members: [] }), /champ/);
+{
+  const api = backend();
+  const client = new GitHubPrivateClubClient(token, api.fetcher), initial = await client.load();
+  const memberBytes = api.bytes(PRIVATE_CLUB_MEMBERS_PATH);
+  await client.saveCalendarEvent(privateEvent, initial);
+  const content = JSON.parse(api.bytes(PRIVATE_CLUB_CALENDAR_PATH));
+  assert.equal(content.version, 1); assert.deepEqual(Object.keys(content), ['version', 'events']);
+  assert.equal(content.events[0].audience, 'cordir'); assert.ok(content.events[0].updatedAt);
+  const eventWrites = api.writes().find(call => call.path.endsWith('/git/trees'));
+  assert.deepEqual(eventWrites.body.tree.map(entry => entry.path), [PRIVATE_CLUB_CALENDAR_PATH], 'An agenda write must never touch a public file, member registry or catalogue.');
+  assert.ok(api.writes().filter(call => call.path.endsWith('/git/commits')).every(call => !call.body.message.includes(privateEvent.title)), 'Private event titles must not enter commit summaries.');
+  await client.saveCalendarEvent({ ...privateEvent, audience: 'training', title: 'Autre rendez-vous privé fictif' }, await client.load());
+  const changed = await client.load(); assert.equal(changed.calendarEvents.length, 1); assert.equal(changed.calendarEvents[0].audience, 'training');
+  const writes = api.writes().length;
+  await assert.rejects(() => client.saveCalendarEvent({ ...privateEvent, audience: 'public' }, changed), /agenda privé/);
+  assert.equal(api.writes().length, writes);
+  await client.deleteCalendarEvent(privateEvent.id, changed);
+  assert.deepEqual((await client.load()).calendarEvents, []);
+  assert.deepEqual(api.bytes(PRIVATE_CLUB_MEMBERS_PATH), memberBytes);
+}
+for (const options of [{ calendarEvents: [privateEvent, { ...privateEvent, audience: 'training' }] }, { calendarEvents: [{ ...privateEvent, audience: 'public' }] }, { calendarEvents: [privateEvent], calendarVersion: 2 }]) {
+  const api = backend(options);
+  await assert.rejects(() => new GitHubPrivateClubClient(token, api.fetcher).load());
+  assert.equal(api.writes().length, 0);
+}
+{
+  const api = backend({ calendarEvents: [privateEvent] });
+  const client = new GitHubPrivateClubClient(token, api.fetcher), initial = await client.load();
+  api.changeFile(PRIVATE_CLUB_CALENDAR_PATH, serialize('events', [{ ...privateEvent, title: 'Modification concurrente fictive' }]));
+  await assert.rejects(() => client.saveCalendarEvent(privateEvent, initial), error => error.code === 'conflict');
+  await assert.rejects(() => client.deleteCalendarEvent(privateEvent.id, initial), error => error.code === 'conflict');
+  assert.equal(api.writes().length, 0, 'A stale calendar snapshot must never overwrite or delete a newer event.');
+  const current = await client.load(); api.setPrivate(false);
+  const calls = api.calls.length;
+  await assert.rejects(() => client.saveCalendarEvent(privateEvent, current), error => error.code === 'privacy');
+  assert.ok(api.calls.slice(calls).every(call => call.path === `/repos/${PRIVATE_CLUB_REPOSITORY}`));
+}
+{
+  const api = backend({ race: true });
+  const client = new GitHubPrivateClubClient(token, api.fetcher), initial = await client.load();
+  await assert.rejects(() => client.saveCalendarEvent(privateEvent, initial), error => error.code === 'conflict');
+  assert.equal(api.head(), initial.headSha, 'A concurrent branch update cannot publish the private event over another commit.');
+}
+console.log('Private club: private/admin access, legacy defaults, member and diploma CRUD, idempotent imports, explicit calendar identities and grants, fail-closed eligibility, private agenda CRUD and conflicts, document validation and token cleanup passed. No real network or member data.');

@@ -6,6 +6,8 @@ import { dirname, extname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertPublicDocumentTargets, inspectCmsDocuments, inspectCmsImages, readCmsCollection } from './cms-content.mjs';
 import { validatePublicDocument, validatePublicPdf } from '../lib/public-documents.mjs';
+import { parsePublicVideoUrl } from '../lib/public-video.mjs';
+import { validateMemberCalendarConfig } from '../lib/member-calendar-config.mjs';
 
 const project = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const preview = process.argv.includes('--preview');
@@ -18,6 +20,8 @@ assert.equal(info.previewOnly, preview);
 assert.equal(info.publishable, !preview, 'Un aperçu local ne peut pas être déployé par le workflow Pages.');
 assert.equal(info.privateDataIncluded, false);
 assert.equal(info.credentialsIncluded, false);
+const memberCalendarConfig = validateMemberCalendarConfig(JSON.parse(await readFile(resolve(project, 'github-pages/member-calendar.config.json'), 'utf8')));
+assert.equal(info.memberCalendarConfigured, memberCalendarConfig.enabled);
 assert.equal(typeof info.basePath, 'string');
 assert.ok(info.basePath.startsWith('/') && info.basePath.endsWith('/'));
 const basePath = info.basePath;
@@ -52,12 +56,13 @@ async function walk(directory) {
 
 const files = await walk(root);
 const paths = new Set(files.map(path => relative(root, path).split('\\').join('/')));
-for (const name of ['index.html', '404.html', '.nojekyll', 'favicon.svg', 'content/archive-index.json', 'content/public-club.json', 'content/public-media.json', 'content/public-documents.json', 'content/admin-content.json', 'le-club/index.html', 'activites/index.html', 'archives/index.html', 'actualites/index.html', 'agenda/index.html', 'documents/index.html', 'admin/index.html']) assert.ok(paths.has(name), `Fichier public absent : ${name}`);
+for (const name of ['index.html', '404.html', '.nojekyll', 'favicon.svg', 'content/archive-index.json', 'content/public-club.json', 'content/public-media.json', 'content/public-documents.json', 'content/admin-content.json', 'le-club/index.html', 'activites/index.html', 'archives/index.html', 'actualites/index.html', 'photos-videos/index.html', 'agenda/index.html', 'documents/index.html', 'admin/index.html']) assert.ok(paths.has(name), `Fichier public absent : ${name}`);
 const forbidden = /(?:^|\/)(?:\.git|\.env[^/]*|\.openai|\.wrangler|club\.sqlite[^/]*|auth\.mjs|server\.mjs|package\.json)(?:\/|$)|\.(?:sqlite(?:-wal|-shm)?|pem|map)$/i;
 const mediaPattern = /\.(?:avif|gif|jpe?g|png|webp|bmp|tiff?|heic|heif|mp4|webm|mov|m4v|mkv|avi|ogv)$/i;
 for (const path of paths) {
   assert.ok(!forbidden.test(path), `Fichier privé ou de développement dans la publication : ${path}`);
-  assert.ok(!/^(?:club|data|private|members)\/|(?:^|\/)(?:members|diplomas|club-records|club-documents|private-members|private-documents|membres-import-prive[^/]*)\.json$|(?:^|\/)membres_[^/]*\.xlsx$/i.test(path), `Donnée de gestion privée dans la publication : ${path}`);
+  assert.ok(!/^(?:club|data|private|members|supabase)\/|(?:^|\/)(?:members|diplomas|agenda-events|agenda-access|club-records|club-documents|private-members|private-documents|membres-import-prive[^/]*)\.json$|(?:^|\/)membres_[^/]*\.xlsx$/i.test(path), `Donnée de gestion privée dans la publication : ${path}`);
+  assert.ok(!/\.(?:mp4|webm|mov|m4v|mkv|avi|ogv)$/i.test(path), `Les vidéos doivent rester hébergées ailleurs : ${path}`);
   if (!preview && mediaPattern.test(path)) assert.ok(localMedia.has('/' + path), `Média local non autorisé dans la publication : ${path}`);
   if (/\.pdf$/i.test(path)) assert.ok(publicPdfs.has('/' + path), `PDF public non autorisé : ${path}`);
 }
@@ -96,11 +101,22 @@ for (const item of feed.news) assert.ok(paths.has(`actualites/${item.id}/index.h
 const mediaFeed = JSON.parse(await readFile(resolve(root, 'content/public-media.json'), 'utf8'));
 assert.deepEqual(Object.keys(mediaFeed), ['photos']);
 assert.equal(mediaFeed.photos.length, info.publishedPhotos);
+assert.equal(new Set(mediaFeed.photos.map(item => item.id)).size, mediaFeed.photos.length, 'Les identifiants des médias doivent être uniques.');
 for (const photo of mediaFeed.photos) {
+  assert.deepEqual(Object.keys(photo).sort(), ['id', 'kind', 'videoUrl', 'version', 'title', 'alt', 'caption', 'credit', 'album', 'takenAt', 'published', 'secureUrl', 'publicId', 'cloudName', 'width', 'height', 'bytes', 'format', 'createdAt', 'updatedAt'].sort(), 'Le flux des médias doit contenir seulement ses propriétés publiques.');
   assert.equal(photo.published, true);
+  assert.ok(photo.kind === 'photo' || photo.kind === 'video', 'Le type de média publié doit être explicite.');
+  if (photo.kind === 'video') assert.equal(photo.videoUrl, parsePublicVideoUrl(photo.videoUrl).url, 'L’adresse vidéo publiée doit être valide et normalisée.');
+  else { assert.equal(photo.videoUrl, ''); assert.ok(photo.secureUrl, 'Une photo doit garder son image.'); }
+  if (!photo.secureUrl) {
+    assert.equal(photo.kind, 'video');
+    assert.equal(photo.width, 0); assert.equal(photo.height, 0); assert.equal(photo.bytes, 0); assert.equal(photo.format, '');
+  }
   if (photo.secureUrl.startsWith('/')) {
     assert.ok(localMedia.has(photo.secureUrl), `Image de photothèque locale non autorisée : ${photo.secureUrl}`);
     assert.ok(paths.has(photo.secureUrl.slice(1)), `Image de photothèque absente : ${photo.secureUrl}`);
+  } else if (photo.secureUrl) {
+    assert.match(photo.secureUrl, /^https:\/\/res\.cloudinary\.com\/[A-Za-z0-9_-]+\/image\/upload\/v\d+\/hippocampes-du-robec\/[0-9a-f-]+\.(?:jpg|png|webp)$/);
   }
 }
 const documentsFeed = JSON.parse(await readFile(resolve(root, 'content/public-documents.json'), 'utf8'));
@@ -130,7 +146,7 @@ assert.equal(adminContent.treeSha, '');
 const adminPaths = new Set(['github-pages/content/site-settings.json']);
 assert.deepEqual(Object.keys(adminContent.settings).sort(), ['contact', 'season', 'club', 'events', 'featuredNews', 'faq'].sort());
 assert.equal(adminContent.settingsSha, adminContent.fileShas['github-pages/content/site-settings.json']);
-for (const [name, allowed] of [['news', ['title', 'date', 'excerpt', 'body', 'image', 'url']], ['photos', ['title', 'image', 'alt', 'album', 'date', 'description', 'credit', 'order']], ['documents', ['title', 'description', 'category', 'season', 'url', 'date', 'format', 'order']]]) {
+for (const [name, allowed] of [['news', ['title', 'date', 'excerpt', 'body', 'image', 'url']], ['photos', ['title', 'image', 'alt', 'album', 'date', 'description', 'credit', 'order', 'kind', 'videoUrl']], ['documents', ['title', 'description', 'category', 'season', 'url', 'date', 'format', 'order']]]) {
   assert.ok(Array.isArray(adminContent[name]));
   for (const item of adminContent[name]) {
     assert.match(item.id, /^[A-Za-z0-9][A-Za-z0-9._~-]{0,219}$/);
@@ -142,6 +158,13 @@ for (const [name, allowed] of [['news', ['title', 'date', 'excerpt', 'body', 'im
     if (name === 'documents') {
       assert.deepEqual(item.data, validatePublicDocument(JSON.parse(await readFile(resolve(project, item.path), 'utf8'))));
       assert.ok(documentIds.has(item.id), 'Document administratif absent du catalogue public.');
+    }
+    if (name === 'photos') {
+      const published = mediaFeed.photos.find(media => media.id === item.id);
+      assert.ok(published, 'Média administratif absent du flux public.');
+      for (const field of ['title', 'kind', 'videoUrl', 'album']) assert.equal(item.data[field], published[field], `Métadonnée média incohérente : ${field}`);
+      assert.equal(item.data.image, published.secureUrl);
+      assert.equal(item.data.description, published.caption);
     }
   }
 }
@@ -180,9 +203,9 @@ assert.match(agendaHtml, /<title>Agenda [^<]+ — Les Hippocampes du Robec<\/tit
 assert.match(agendaHtml, /<meta name="description" content="Le calendrier [^"]+"\s*\/>/, 'L’agenda doit avoir sa propre description.');
 const sectionHtml = new Map();
 const sectionDescriptions = new Set();
-for (const [slug, label] of [['le-club', 'Le club'], ['activites', 'Nos activités'], ['documents', 'Documents']]) {
+for (const [slug, label] of [['le-club', 'Le club'], ['activites', 'Nos activités'], ['documents', 'Documents'], ['photos-videos', 'Photos & vidéos']]) {
   const html = await readFile(resolve(root, `${slug}/index.html`), 'utf8');
-  assert.ok(html.includes(`<title>${label} — Les Hippocampes du Robec</title>`), `La page ${label} doit avoir un titre dédié.`);
+  assert.ok(html.includes(`<title>${label.replaceAll('&', '&amp;')} — Les Hippocampes du Robec</title>`), `La page ${label} doit avoir un titre dédié.`);
   const pageDescription = html.match(/<meta name="description" content="([^"]+)"\s*\/>/)?.[1];
   assert.ok(pageDescription && pageDescription !== info.description, `La page ${label} doit avoir sa propre description.`);
   assert.ok(!sectionDescriptions.has(pageDescription), `La description de ${label} ne doit pas être celle d’une autre rubrique.`);
@@ -207,7 +230,7 @@ for (const file of files) {
   }
   if (extname(file) === '.js') {
     const js = await readFile(file, 'utf8');
-    for (const marker of ['CLOUDINARY_API_SECRET', 'PORTABLE_SESSION_SECRET', 'hippocampes_session', 'x-openai-account-user-id', 'node:sqlite']) assert.ok(!js.includes(marker), `Code serveur détecté dans le navigateur : ${marker}`);
+    for (const marker of ['CLOUDINARY_API_SECRET', 'PORTABLE_SESSION_SECRET', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_SECRET_KEY', 'GITHUB_PRIVATE_READ_TOKEN', 'CLUB_GITHUB_READ_TOKEN', 'GITHUB_PRIVATE_TOKEN', 'hippocampes_session', 'x-openai-account-user-id', 'node:sqlite']) assert.ok(!js.includes(marker), `Code serveur détecté dans le navigateur : ${marker}`);
   }
 }
 assert.equal(htmlPages, info.publicRoutes + 1, 'Les pages publiées doivent comprendre les routes et la page 404.');
