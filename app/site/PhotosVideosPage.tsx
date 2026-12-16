@@ -1,10 +1,10 @@
 'use client';
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Camera, ChevronLeft, ChevronRight, ExternalLink, Film, Images, Play, RefreshCw, X } from 'lucide-react';
+import { Camera, ChevronLeft, ChevronRight, ExternalLink, Film, Images, Play, RefreshCw, X } from 'lucide-react';
 import { mediaImageSrcSet, mediaImageUrl } from '../../lib/media-images';
 import { parsePublicVideoUrl, type PublicVideoLink } from '../../lib/public-video.mjs';
-import { publicFeedUrl, siteUrl } from '../../lib/site-delivery';
+import { publicFeedUrl } from '../../lib/site-delivery';
 import { PublicFooter, PublicHeader } from './PublicLayout';
 import './photos-videos.css';
 
@@ -14,7 +14,6 @@ type GalleryItem = {
   credit: string; album: string; takenAt: string; secureUrl: string; cloudName: string;
   publicId: string; video?: PublicVideoLink;
 };
-type ArchiveAlbum = { id: string; title: string; cover: string; imageCount: number };
 type Collection<T> = { status: 'loading' | 'ready' | 'error'; items: T[] };
 const text = (value: unknown) => typeof value === 'string' ? value.trim() : '';
 
@@ -40,15 +39,6 @@ function readPublishedMedia(data: unknown): GalleryItem[] {
     });
   }
   return result;
-}
-
-function readArchiveAlbums(data: unknown): ArchiveAlbum[] {
-  if (!data || typeof data !== 'object' || !('entries' in data) || !Array.isArray(data.entries)) throw new Error('Invalid archive index');
-  return data.entries.filter(entry => entry && typeof entry === 'object' && entry.kind === 'album').map(entry => {
-    const id = text(entry.id);
-    if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) throw new Error('Invalid archive identifier');
-    return { id, title: text(entry.title).replace(/^Album\s*-\s*/i, '') || 'Album du blog', cover: text(entry.cover), imageCount: Number.isSafeInteger(entry.imageCount) && entry.imageCount >= 0 ? entry.imageCount : 0 };
-  });
 }
 
 function usePublicCollection<T>(url: string, read: (data: unknown) => T[]) {
@@ -133,19 +123,26 @@ function GalleryViewer({ items, index, onMove, onClose }: { items: GalleryItem[]
 
 export default function PhotosVideosPage() {
   const media = usePublicCollection(publicFeedUrl('media'), readPublishedMedia);
-  const archive = usePublicCollection(siteUrl('/content/archive-index.json'), readArchiveAlbums);
   const [kind, setKind] = useState<MediaKind>('all');
-  const [album, setAlbum] = useState('all');
+  const [album, setAlbum] = useState(() => {
+    if (typeof window === 'undefined') return 'all';
+    const requested = new URLSearchParams(window.location.search).get('album')?.trim();
+    return requested && requested.length <= 1000 ? 'club:' + requested : 'all';
+  });
   const [visibleCount, setVisibleCount] = useState(24);
   const [selection, setSelection] = useState<{ items: GalleryItem[]; index: number } | null>(null);
   const albumNames = useMemo(() => [...new Set(media.items.map(item => item.album))].sort((a, b) => a.localeCompare(b, 'fr')), [media.items]);
   const filteredMedia = useMemo(() => media.items.filter(item => (kind === 'all' || item.kind === kind) && (album === 'all' || album === 'club:' + item.album)), [media.items, kind, album]);
-  const filteredArchives = kind === 'video' ? [] : archive.items.filter(item => album === 'all' || album === 'archive:' + item.id);
   const hasFilters = kind !== 'all' || album !== 'all';
-  const showManaged = !album.startsWith('archive:');
-  const showArchives = kind !== 'video' && !album.startsWith('club:');
-  function changeKind(next: MediaKind) { setKind(next); if (next === 'video' && album.startsWith('archive:')) setAlbum('all'); setVisibleCount(24); }
-  function resetFilters() { setKind('all'); setAlbum('all'); setVisibleCount(24); }
+  function changeAlbum(next: string) {
+    setAlbum(next); setVisibleCount(24);
+    const url = new URL(window.location.href);
+    if (next.startsWith('club:')) url.searchParams.set('album', next.slice(5));
+    else url.searchParams.delete('album');
+    window.history.replaceState(window.history.state, '', url.href);
+  }
+  function changeKind(next: MediaKind) { setKind(next); setVisibleCount(24); }
+  function resetFilters() { setKind('all'); changeAlbum('all'); }
   return <div className="site-page photos-videos-page">
     <a className="site-skip" href="#photos-videos-content">Aller à la galerie</a>
     <PublicHeader current="media" />
@@ -153,14 +150,11 @@ export default function PhotosVideosPage() {
       <section className="pv-hero"><div className="site-container"><span className="pv-eyebrow"><Camera size={18} aria-hidden="true" />Les images du club</span><h1>Photos & <em>vidéos.</em></h1><p>Sous la surface et au bord du bassin, les moments que l’on partage.</p><div className="pv-hero-note"><Images size={17} aria-hidden="true" />Sorties, rencontres et souvenirs des Hippocampes.</div></div></section>
       <div className="site-container pv-content">
         <div className="pv-filters"><div className="pv-kind-filters" role="group" aria-label="Type de média">{([{ id: 'all', label: 'Tout voir', icon: Images }, { id: 'photo', label: 'Photos', icon: Camera }, { id: 'video', label: 'Vidéos', icon: Film }] as const).map(option => <button key={option.id} type="button" className={kind === option.id ? 'is-active' : ''} aria-pressed={kind === option.id} onClick={() => changeKind(option.id)}><option.icon size={16} aria-hidden="true" />{option.label}</button>)}</div>
-          <label className="pv-album-filter"><span>Album</span><select value={album} onChange={event => { setAlbum(event.target.value); setVisibleCount(24); }}><option value="all">Tous les albums</option>{albumNames.length > 0 && <optgroup label="Albums du club">{albumNames.map(name => <option key={name} value={'club:' + name}>{name}</option>)}</optgroup>}{archive.items.length > 0 && kind !== 'video' && <optgroup label="Archives du blog">{archive.items.map(item => <option key={item.id} value={'archive:' + item.id}>{item.title}</option>)}</optgroup>}</select></label>
+          <label className="pv-album-filter"><span>Album</span><select value={album} onChange={event => changeAlbum(event.target.value)}><option value="all">Tous les albums</option>{album.startsWith('club:') && !albumNames.includes(album.slice(5)) && <option value={album}>{album.slice(5)}</option>}{albumNames.map(name => <option key={name} value={'club:' + name}>{name}</option>)}</select></label>
         </div>
-        {showManaged && <section className="pv-section" aria-labelledby="pv-latest-title"><div className="pv-section-heading"><div><span className="pv-eyebrow">La vie du club</span><h2 id="pv-latest-title">Les moments partagés</h2></div>{media.status === 'ready' && filteredMedia.length > 0 && <span className="pv-count">{filteredMedia.length} média{filteredMedia.length > 1 ? 's' : ''}</span>}</div>
-          {media.status === 'loading' ? <p className="pv-state" role="status">Chargement des photos et vidéos…</p> : media.status === 'error' ? <div className="pv-state pv-state-error" role="alert"><p>Les photos et vidéos ne sont pas disponibles pour le moment.</p><button type="button" onClick={media.retry}><RefreshCw size={16} aria-hidden="true" />Réessayer</button></div> : filteredMedia.length ? <><div className="pv-grid">{filteredMedia.slice(0, visibleCount).map((item, index) => <button type="button" key={item.id} className="pv-media-card" onClick={() => setSelection({ items: filteredMedia, index })} aria-label={`${item.kind === 'video' ? 'Voir la vidéo' : 'Agrandir la photo'} : ${item.title}`}><div className="pv-card-image"><GalleryImage item={item} alt={item.alt || item.title} />{item.kind === 'video' && <span className="pv-play-mark"><Play size={24} aria-hidden="true" /></span>}<span className="pv-kind-label">{item.kind === 'video' ? <Film size={13} aria-hidden="true" /> : <Camera size={13} aria-hidden="true" />}{item.kind === 'video' ? 'Vidéo' : 'Photo'}</span></div><div className="pv-card-copy"><span>{item.album}</span><h3>{item.title}</h3>{formattedDate(item.takenAt) && <small>{formattedDate(item.takenAt)}</small>}</div></button>)}</div>{filteredMedia.length > visibleCount && <div className="pv-more"><button type="button" className="pv-button" onClick={() => setVisibleCount(count => count + 24)}>Voir les médias suivants</button></div>}</> : <div className="pv-state pv-empty"><Camera size={28} aria-hidden="true" /><p>{hasFilters ? 'Aucun média publié ne correspond à cette sélection.' : 'Les prochaines photos et vidéos du club trouveront leur place ici.'}</p>{hasFilters && <button type="button" onClick={resetFilters}>Afficher tous les albums</button>}{!hasFilters && archive.items.length > 0 && <a href="#albums-du-blog">Retrouvez nos souvenirs dans les albums ci-dessous <ArrowRight size={16} aria-hidden="true" /></a>}</div>}
-        </section>}
-        {showArchives && <section className="pv-section pv-archives" id="albums-du-blog" aria-labelledby="pv-archives-title"><div className="pv-section-heading"><div><span className="pv-eyebrow">Les souvenirs du blog</span><h2 id="pv-archives-title">Nos albums d’archives</h2><p>Les albums conservés du blog d’origine, avec leurs photos retrouvées.</p></div><a className="pv-text-link" href={siteUrl('/archives/')}>Toutes les archives <ArrowRight size={17} aria-hidden="true" /></a></div>
-          {archive.status === 'loading' ? <p className="pv-state" role="status">Chargement des albums d’archives…</p> : archive.status === 'error' ? <div className="pv-state pv-state-error" role="alert"><p>Les albums d’archives n’ont pas pu être chargés.</p><button type="button" onClick={archive.retry}><RefreshCw size={16} aria-hidden="true" />Réessayer</button></div> : filteredArchives.length ? <div className="pv-grid">{filteredArchives.map(item => <a className="pv-media-card pv-archive-card" key={item.id} href={siteUrl('/archives/' + encodeURIComponent(item.id) + '/')}><div className="pv-card-image"><GalleryImage item={{ secureUrl: item.cover, cloudName: '', publicId: '' }} alt={`Aperçu de l’album ${item.title}`} /><span className="pv-kind-label">Archive</span></div><div className="pv-card-copy"><span>Album du blog</span><h3>{item.title}</h3><div className="pv-archive-meta"><small>{item.imageCount ? `${item.imageCount} photo${item.imageCount > 1 ? 's' : ''} retrouvée${item.imageCount > 1 ? 's' : ''}` : 'Lien vers l’album d’origine'}</small><ArrowRight size={18} aria-hidden="true" /></div></div></a>)}</div> : <p className="pv-state">Aucun album d’archives ne correspond à cette sélection.</p>}
-        </section>}
+        <section className="pv-section" aria-labelledby="pv-latest-title"><div className="pv-section-heading"><div><span className="pv-eyebrow">{album.startsWith('club:') ? 'Album du club' : 'La vie du club'}</span><h2 id="pv-latest-title">{album.startsWith('club:') ? album.slice(5) : 'Les moments partagés'}</h2></div>{media.status === 'ready' && filteredMedia.length > 0 && <span className="pv-count">{filteredMedia.length} média{filteredMedia.length > 1 ? 's' : ''}</span>}</div>
+          {media.status === 'loading' ? <p className="pv-state" role="status">Chargement des photos et vidéos…</p> : media.status === 'error' ? <div className="pv-state pv-state-error" role="alert"><p>Les photos et vidéos ne sont pas disponibles pour le moment.</p><button type="button" onClick={media.retry}><RefreshCw size={16} aria-hidden="true" />Réessayer</button></div> : filteredMedia.length ? <><div className="pv-grid">{filteredMedia.slice(0, visibleCount).map((item, index) => <button type="button" key={item.id} className="pv-media-card" onClick={() => setSelection({ items: filteredMedia, index })} aria-label={`${item.kind === 'video' ? 'Voir la vidéo' : 'Agrandir la photo'} : ${item.title}`}><div className="pv-card-image"><GalleryImage item={item} alt={item.alt || item.title} />{item.kind === 'video' && <span className="pv-play-mark"><Play size={24} aria-hidden="true" /></span>}<span className="pv-kind-label">{item.kind === 'video' ? <Film size={13} aria-hidden="true" /> : <Camera size={13} aria-hidden="true" />}{item.kind === 'video' ? 'Vidéo' : 'Photo'}</span></div><div className="pv-card-copy"><span>{item.album}</span><h3>{item.title}</h3>{formattedDate(item.takenAt) && <small>{formattedDate(item.takenAt)}</small>}</div></button>)}</div>{filteredMedia.length > visibleCount && <div className="pv-more"><button type="button" className="pv-button" onClick={() => setVisibleCount(count => count + 24)}>Voir les médias suivants</button></div>}</> : <div className="pv-state pv-empty"><Camera size={28} aria-hidden="true" /><p>{hasFilters ? 'Aucun média publié ne correspond à cette sélection.' : 'Les prochaines photos et vidéos du club trouveront leur place ici.'}</p>{hasFilters && <button type="button" onClick={resetFilters}>Afficher tous les albums</button>}</div>}
+        </section>
       </div>
     </main>
     <PublicFooter />
