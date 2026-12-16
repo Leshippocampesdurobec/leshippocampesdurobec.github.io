@@ -12,7 +12,7 @@ import '../documents/documents.css';
 
 const EMAIL = settings.contact.email;
 const CONTACT_SUBJECTS = [
-  'Découvrir l’apnée', 'Faire un baptême de plongée', 'Découvrir la plongée',
+  'Découvrir l’apnée', 'Faire un baptême de plongée', 'Découvrir la plongée', 'Découvrir le PMT',
   'Rejoindre le club', 'Reprendre la plongée', 'Me renseigner sur les entraînements',
   'Me renseigner sur les formations', 'Participer à une sortie', 'La vie du club', 'Autre question',
 ];
@@ -171,18 +171,24 @@ export function ActivitiesPage() {
     <main id="contenu">
       <section className="cp-activities-hero cp-container">
         <nav className="cp-breadcrumb" aria-label="Fil d’Ariane"><a href={siteUrl('/')}>Accueil</a><span aria-hidden="true">/</span><span>Nos activités</span></nav>
-        <p className="cp-kicker">APNÉE · PLONGÉE · EXPLORATION</p>
-        <div className="cp-activities-heading"><h1>À chacun<br/><em>son immersion.</em></h1><p className="cp-lead">Prendre le temps sous l’eau, découvrir la plongée, partir ensemble. Trois façons de vivre notre passion, avec le même esprit de club.</p></div>
+        <p className="cp-kicker">APNÉE · PLONGÉE · PMT · DÉCOUVERTES</p>
+        <div className="cp-activities-heading"><h1>À chacun<br/><em>son immersion.</em></h1><p className="cp-lead">Apnée, plongée bouteille, palmes masque tuba ou sorties : quatre façons de vivre notre passion, avec le même esprit de club.</p></div>
+        <nav className="cp-activity-nav" aria-label="Choisir une activité"><a href="#apnee">Apnée</a><a href="#plongee">Plongée bouteille</a><a href="#pmt">PMT</a><a href="#sorties">Sorties & découvertes</a></nav>
       </section>
 
       <section className="cp-activity cp-container cp-activity-apnea" id="apnee" aria-labelledby="apnea-title">
         <div className="cp-apnea-visual" aria-hidden="true"><div><Waves size={38} strokeWidth={1}/><span>Prendre le temps.<br/>Ressentir l’eau.</span></div></div>
-        <div className="cp-activity-copy"><p className="cp-kicker">LE CALME, LES SENSATIONS</p><h2 id="apnea-title">Apnée<br/>& palmes.</h2><p className="cp-activity-lead">Une autre manière de vivre l’eau.</p><p>Les séances du club accueillent la pratique de l’apnée et l’entraînement avec palmes, masque et tuba. Prendre le temps, travailler ses sensations et partager les entraînements en piscine, dans un cadre collectif.</p><div className="cp-activity-note"><strong>En pratique</strong><p>Le programme du mardi dépend des encadrants présents. Contactez le club pour connaître les séances adaptées à votre pratique.</p></div><a className="cp-button cp-button-primary" href={contactHref('Découvrir l’apnée')}>Découvrir l’apnée au club</a></div>
+        <div className="cp-activity-copy"><p className="cp-kicker">LE CALME, LES SENSATIONS</p><h2 id="apnea-title">Apnée.</h2><p className="cp-activity-lead">Une autre manière de vivre l’eau.</p><p>La pratique de l’apnée fait partie des entraînements du club. Prendre le temps, travailler ses sensations et partager des séances en piscine, dans un cadre collectif.</p><div className="cp-activity-note"><strong>En pratique</strong><p>Contactez le club pour connaître les séances proposées et préparer votre venue.</p></div><a className="cp-button cp-button-primary" href={contactHref('Découvrir l’apnée')}>Découvrir l’apnée au club</a></div>
       </section>
 
       <section className="cp-activity cp-container cp-activity-bottle" id="plongee" aria-labelledby="bottle-title">
         <div className="cp-activity-copy"><p className="cp-kicker">DÉCOUVRIR & PROGRESSER</p><h2 id="bottle-title">Plongée<br/>bouteille.</h2><p className="cp-activity-lead">Du premier souffle aux nouvelles aventures.</p><p>Envie de découvrir les sensations de la plongée ? Le club propose des baptêmes en piscine ainsi que des formations aux niveaux 1, 2 et 3.</p><p>Les entraînements permettent de découvrir le matériel, de prendre ses repères et de progresser avec les encadrants, à son rythme.</p><div className="cp-activity-note"><strong>Pour commencer</strong><p>Pour un baptême ou une inscription, contactez le club afin de convenir d’une séance et de connaître les conditions d’accueil.</p></div><a className="cp-button cp-button-outline" href={contactHref('Faire un baptême de plongée')}>Préparer mon baptême</a></div>
         <figure className="cp-activity-photo"><img src={mediaUrl('/images/plongee-sous-marine.jpg')} alt="Plongeur en combinaison noire et masque jaune en immersion au large de Marseille." width="800" height="600" loading="lazy"/><figcaption>Marseille · archives du club, 2010</figcaption></figure>
+      </section>
+
+      <section className="cp-activity cp-container cp-activity-pmt" id="pmt" aria-labelledby="pmt-title">
+        <div className="cp-apnea-visual cp-pmt-visual" aria-hidden="true"><div><Waves size={38} strokeWidth={1}/><span>Palmes.<br/>Masque.<br/>Tuba.</span></div></div>
+        <div className="cp-activity-copy"><p className="cp-kicker">LE PLAISIR DE NAGER ENSEMBLE</p><h2 id="pmt-title">PMT.</h2><p className="cp-activity-lead">Palmes Masque Tuba</p><p>Le PMT rassemble la nage avec palmes, masque et tuba. Au club, cette pratique a sa place dans les entraînements en piscine.</p><div className="cp-activity-note"><strong>Pour participer</strong><p>Échangez avec le club pour connaître les séances et le matériel à prévoir.</p></div><a className="cp-button cp-button-primary" href={contactHref('Découvrir le PMT')}>Découvrir le PMT au club</a></div>
       </section>
 
       <section className="cp-outings" id="sorties" aria-labelledby="outings-title">

@@ -14,6 +14,18 @@
 .apnea-home .apnea-home-button-primary:hover{background:#c1ecf6;border-color:#c1ecf6}
 .apnea-home-hero-note{position:absolute;bottom:30px;right:0;display:flex;flex-direction:column;gap:7px;border-left:1px solid rgba(146,215,233,.45);padding-left:18px;font-size:.875rem;color:var(--apnea-muted)}
 .apnea-home-hero-note strong{color:var(--apnea-ink);font-size:1rem;font-weight:500}
+.apnea-home-latest{padding-block:46px 56px}
+.apnea-home-latest-layout{display:grid;grid-template-columns:.9fr 1.1fr;gap:56px;align-items:center}
+.apnea-home-latest-copy{min-width:0}
+.apnea-home-latest-copy>.apnea-kicker{margin:0 0 18px}
+.apnea-home-latest-meta{display:flex;gap:8px 18px;flex-wrap:wrap;color:var(--apnea-muted);font-size:.875rem;line-height:1.6;margin:0 0 18px}
+.apnea-home-latest-meta>span{color:var(--apnea-accent)}
+.apnea-home-latest h1{font-size:clamp(2rem,3.8vw,3.6rem);font-weight:500;line-height:1.12;letter-spacing:-.04em;margin:0 0 22px}
+.apnea-home-latest-summary{color:var(--apnea-muted);font-size:1.0625rem;line-height:1.8;margin:0;max-width:48ch}
+.apnea-home-latest-actions{display:flex;align-items:center;gap:16px 22px;flex-wrap:wrap;margin-top:27px}
+.apnea-home-latest-actions>.apnea-home-text-link{font-size:.9375rem}
+.apnea-home-latest-image{display:grid;place-items:center;aspect-ratio:16/10;overflow:hidden;border:1px solid rgba(146,215,233,.22);border-radius:8px;background:rgba(3,20,33,.82);color:var(--apnea-accent);min-width:0}
+.apnea-home-latest-image img{display:block;width:100%;height:100%;object-fit:contain}
 .apnea-home-meeting{border-block:1px solid rgba(146,215,233,.2);background:rgba(3,20,33,.8)}
 .apnea-home-meeting>.site-container{display:flex;gap:22px;align-items:center;justify-content:space-between;min-height:76px;padding-block:18px}
 .apnea-home-meeting p{display:flex;align-items:center;gap:10px;font-size:1rem;color:var(--apnea-muted)}
@@ -32,10 +44,10 @@
 .apnea-home-section-heading{display:flex;gap:30px;align-items:flex-end;justify-content:space-between;margin-bottom:42px}
 .apnea-home-section-heading>.apnea-home-text-link{flex-shrink:0}
 .apnea-home-practices{padding-top:12px}
-.apnea-home-practice-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:36px}
+.apnea-home-practice-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px}
 .apnea-home-practice{border-top:1px solid rgba(146,215,233,.34);padding-top:27px;display:flex;flex-direction:column;align-items:flex-start}
-.apnea-home-practice>p{font-size:.875rem;color:var(--apnea-accent);line-height:1.6}
-.apnea-home-practice>h3{font-size:1.65rem;font-weight:550;letter-spacing:-.025em;line-height:1.2;margin:12px 0 17px}
+.apnea-home-practice>p{font-size:.875rem;color:var(--apnea-accent);line-height:1.6;margin:0 0 17px}
+.apnea-home-practice>h3{font-size:1.65rem;font-weight:550;letter-spacing:-.025em;line-height:1.2;margin:0 0 12px}
 .apnea-home-practice>span{font-size:1rem;line-height:1.8;color:var(--apnea-muted);margin-bottom:22px;max-width:36ch}
 .apnea-home-practice>strong{font-size:.9375rem;font-weight:600;color:var(--apnea-accent);margin-top:auto;border-bottom:1px solid transparent;padding-bottom:4px}
 .apnea-home-practice:hover>strong{border-color:currentColor}
@@ -68,10 +80,14 @@
 .apnea-home a:focus-visible{outline:2px solid var(--apnea-accent);outline-offset:6px}
 .apnea-home .site-info-dialog .apnea-kicker{color:#176378}
 .apnea-home .site-info-dialog a{text-decoration:underline;text-underline-offset:4px}
-@media(max-width:1100px){.apnea-home-intro,.apnea-home-agenda-grid{gap:46px}.apnea-home-hero h1{font-size:clamp(3.4rem,7vw,5.2rem)}.apnea-home-news-grid{gap:22px}.apnea-home-section{padding-block:65px}.apnea-home-practices{padding-top:8px}}
+@media(max-width:1100px){.apnea-home-intro,.apnea-home-agenda-grid{gap:46px}.apnea-home-hero h1{font-size:clamp(3.4rem,7vw,5.2rem)}.apnea-home-news-grid{gap:22px}.apnea-home-section{padding-block:65px}.apnea-home-practices{padding-top:8px}.apnea-home-practice-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:850px){.apnea-home-intro{grid-template-columns:1fr;gap:30px}.apnea-home-intro>div{max-width:620px}.apnea-home-intro img{aspect-ratio:16/9}.apnea-home-practice-grid{gap:24px}.apnea-home-practice>h3{font-size:1.35rem}.apnea-home-agenda-grid{grid-template-columns:1fr;gap:35px}.apnea-home-agenda-grid>div:first-child{max-width:620px}.apnea-home-news-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.apnea-home-news-story:last-child{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:0 25px}.apnea-home-news-story:last-child>.apnea-home-news-image{grid-column:1;grid-row:1/5;align-self:start}.apnea-home-news-story:last-child>.apnea-home-story-meta{margin-top:0}.apnea-home-invitation{align-items:flex-start;flex-direction:column}.apnea-home-meeting>.site-container{flex-wrap:wrap;gap:10px 25px}.apnea-home-meeting a{width:100%}}
 @media(max-width:640px){.apnea-home-hero,.apnea-home-hero-inner{min-height:570px}.apnea-home-hero-inner{padding-block:55px 100px}.apnea-home-hero h1{font-size:clamp(2.8rem,11.5vw,4rem);letter-spacing:-.05em;margin-block:24px}.apnea-home .apnea-kicker{font-size:.8125rem;letter-spacing:.1em}.apnea-home .apnea-home-lead{font-size:1.0625rem}.apnea-desktop-break{display:none}.apnea-home-actions{gap:10px;margin-top:27px}.apnea-home-button{font-size:.9375rem;padding:13px 18px;min-height:48px}.apnea-home-hero-note{right:auto;left:0;bottom:26px}.apnea-home-hero-note span{font-size:.8125rem}.apnea-home-hero-note strong{font-size:.9375rem}.apnea-home-section{padding-block:48px}.apnea-home h2{font-size:2.1rem;line-height:1.15}.apnea-home-section-heading{align-items:flex-start;flex-direction:column;gap:20px;margin-bottom:30px}.apnea-home-intro{gap:26px}.apnea-home-intro img{aspect-ratio:4/3}.apnea-home-practices{padding-top:0}.apnea-home-practice-grid{grid-template-columns:1fr;gap:28px}.apnea-home-practice{padding-top:22px}.apnea-home-practice>h3{font-size:1.6rem}.apnea-home-practice>span{max-width:none;margin-bottom:15px}.apnea-home-rendezvous{padding-block:42px}.apnea-home-event{grid-template-columns:66px minmax(0,1fr);gap:17px;padding-block:22px}.apnea-home-event time strong{font-size:2rem}.apnea-home-news-grid{grid-template-columns:1fr;gap:38px}.apnea-home-news-story:last-child{display:flex;grid-column:auto}.apnea-home-news-story:last-child>.apnea-home-story-meta{margin-top:18px}.apnea-home-news-story h3{font-size:1.4rem}.apnea-home-invitation{padding-block:35px 48px;gap:25px}.apnea-home-meeting p{font-size:.9375rem}.apnea-home-meeting>.site-container{gap:9px;padding-block:18px}.apnea-home-meeting p,.apnea-home-meeting a{width:100%}.apnea-home-meeting a{font-size:.875rem}}
 @media(prefers-reduced-motion:reduce){.apnea-home *{transition:none!important}}
+
+@media(max-width:1100px){.apnea-home-latest-layout{gap:34px}.apnea-home-latest{padding-block:36px 44px}.apnea-home-latest h1{font-size:clamp(2rem,4vw,3rem)}}
+@media(max-width:850px){.apnea-home-latest-layout{grid-template-columns:1fr;gap:16px}.apnea-home-latest-copy{display:contents}.apnea-home-latest-image{grid-row:4;aspect-ratio:16/9;max-height:400px}.apnea-home-latest-copy>.apnea-kicker,.apnea-home-latest-meta,.apnea-home-latest h1{margin:0}.apnea-home-latest h1{max-width:22ch;font-size:clamp(2rem,5vw,3rem)}.apnea-home-latest-summary{max-width:65ch}.apnea-home-latest-actions{margin-top:5px}}
+@media(max-width:640px){.apnea-home-latest{padding-block:25px 32px}.apnea-home-latest-layout{gap:13px}.apnea-home-latest h1{font-size:clamp(1.7rem,7.4vw,2.4rem);line-height:1.15}.apnea-home-latest-meta{font-size:.8125rem;gap:4px 14px}.apnea-home-latest-summary{font-size:1rem;line-height:1.65;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}.apnea-home-latest-actions{gap:12px 18px}.apnea-home-latest-image{border-radius:5px}}
 
 /* Each publication page keeps its own rhythm: a journal for recent stories,
    a quieter catalogue for the club's memory. */
