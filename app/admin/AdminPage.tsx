@@ -144,6 +144,7 @@ function AdminAccessGate() {
       step = 'Chargement des contenus du site'; setConnectionStep(step);
       const snapshot = await api.load();
       if (attempt !== generation.current) return;
+      privateClub.bindTeamPublisher(api, snapshot.team);
       pendingClient.current = null; activeClient.current = api;
       setSession({ client: api, identity, snapshot });
     } catch (failure) {

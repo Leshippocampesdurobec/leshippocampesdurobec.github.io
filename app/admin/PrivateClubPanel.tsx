@@ -1,8 +1,14 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Archive, Check, ChevronDown, Copy, Download, FileCheck2, FileText, FolderLock, GraduationCap, KeyRound, LoaderCircle, LockKeyhole, LogOut, Pencil, Plus, RefreshCw, Search, ShieldCheck, Trash2, Upload, Users, X } from 'lucide-react';
-import { GitHubPrivateClubClient, PrivateClubError, PRIVATE_CLUB_MAX_FILE_BYTES, PRIVATE_CLUB_MAX_IMPORT_BYTES, PRIVATE_CLUB_REPOSITORY, getMemberCalendarAccess, matchesMemberDiplomas, previewPrivateMemberImport, validatePrivateDiploma, validatePrivateDocument, validatePrivateMember, validatePrivateMemberImport, type PrivateClubSnapshot, type PrivateDiploma, type PrivateDocument, type PrivateMember, type PrivateMemberImport, type PrivateMemberImportPreview } from '../../lib/github-private-club';
+import { GitHubPrivateClubClient, PrivateClubError, PRIVATE_CLUB_MAX_FILE_BYTES, PRIVATE_CLUB_MAX_IMPORT_BYTES, PRIVATE_CLUB_REPOSITORY, getMemberCalendarAccess, matchesMemberDiplomas, matchesMemberRoles, previewPrivateMemberImport, validatePrivateDiploma, validatePrivateDocument, validatePrivateMember, validatePrivateMemberImport, validatePrivateRole, type PrivateClubSnapshot, type PrivateDiploma, type PrivateDocument, type PrivateMember, type PrivateMemberImport, type PrivateMemberImportPreview, type PrivateRole } from '../../lib/github-private-club';
 import { isMemberCalendarConfigured } from '../../lib/calendar-access';
+import { createClubRole, MemberRoleFields, RoleAssignmentDialog, RoleCatalogueDialog, sortClubRoles } from './ClubRolesPanel';
+import TeamPublicationStatus from './TeamPublicationStatus';
 import './private-club.css';
+import { projectPublicTeam, samePublicTeam, publishCurrentClubTeam, type TeamPublicationState } from '../../lib/club-team-publication';
+import { GitHubAdminError, type GitHubAdminClient } from '../../lib/github-admin';
+import { PRIVATE_CLUB_MEMBERS_PATH, PRIVATE_CLUB_ROLES_PATH } from '../../lib/github-private-club';
+import type { PublicTeam } from '../../lib/public-team.mjs';
 
 type CommitResult = { sha: string; url: string };
 type PrivateOperation = (client: GitHubPrivateClubClient) => Promise<CommitResult>;
@@ -15,6 +21,9 @@ type PrivateContextValue = {
   error: string;
   notice: string;
   revision: number;
+  teamPublication: TeamPublicationState;
+  bindTeamPublisher: (client: GitHubAdminClient, team: PublicTeam) => void;
+  publishTeam: () => Promise<boolean>;
   connect: (token: string) => Promise<void>;
   disconnect: () => void;
   reload: () => Promise<boolean>;
@@ -45,6 +54,9 @@ function downloadBlob(blob: Blob, filename: string) {
 export function PrivateClubProvider({ children }: { children: ReactNode }) {
   const client = useRef<GitHubPrivateClubClient | null>(null);
   const pendingClient = useRef<GitHubPrivateClubClient | null>(null);
+  const publicClient = useRef<GitHubAdminClient | null>(null);
+  const publicTeam = useRef<PublicTeam | null>(null);
+  const snapshotRef = useRef<PrivateClubSnapshot | null>(null);
   const lock = useRef(false);
   const generation = useRef(0);
   const [snapshot, setSnapshot] = useState<PrivateClubSnapshot | null>(null);
@@ -54,9 +66,26 @@ export function PrivateClubProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [revision, setRevision] = useState(0);
+  const initialPublication: TeamPublicationState = { state: 'idle', message: 'Attribuez un rôle à un adhérent pour le présenter dans l’équipe du club.' };
+  const [teamPublication, setTeamPublication] = useState<TeamPublicationState>(initialPublication);
 
-  useEffect(() => () => { generation.current++; pendingClient.current?.destroy(); pendingClient.current = null; client.current?.destroy(); client.current = null; }, []);
+  useEffect(() => () => { generation.current++; pendingClient.current?.destroy(); pendingClient.current = null; client.current?.destroy(); client.current = null; publicClient.current = null; publicTeam.current = null; snapshotRef.current = null; }, []);
 
+  function rememberSnapshot(current: PrivateClubSnapshot) { snapshotRef.current = current; setSnapshot(current); }
+  function updateTeamStatus(current: PrivateClubSnapshot) {
+    try {
+      const target = projectPublicTeam(current);
+      if (publicTeam.current && samePublicTeam(target, publicTeam.current)) {
+        setTeamPublication(target.members.length ? { state: 'published', message: 'Les noms et les rôles de l’équipe sont enregistrés pour le site.' } : initialPublication);
+      } else if (target.members.length || publicTeam.current?.members.length) {
+        setTeamPublication({ state: 'pending', message: 'Les rôles des adhérents ont changé. Mettez à jour la présentation publique de l’équipe.' });
+      } else setTeamPublication(initialPublication);
+    } catch (failure) { setTeamPublication({ state: 'error', message: errorText(failure) }); }
+  }
+  function bindTeamPublisher(api: GitHubAdminClient, team: PublicTeam) {
+    publicClient.current = api; publicTeam.current = copy(team);
+    if (snapshotRef.current) updateTeamStatus(snapshotRef.current);
+  }
   async function connect(token: string) {
     if (lock.current) throw new Error('Une opération est déjà en cours. Patientez avant de vous reconnecter.');
     lock.current = true; setConnecting(true); setError('');
@@ -68,8 +97,9 @@ export function PrivateClubProvider({ children }: { children: ReactNode }) {
       const user = await next.connect();
       const current = await next.load();
       if (currentGeneration !== generation.current) throw new Error('La connexion a été fermée.');
-      client.current?.destroy(); client.current = next;
-      setIdentity(user.login); setSnapshot(current); setRevision(value => value + 1);
+      client.current?.destroy(); client.current = next; publicClient.current = null; publicTeam.current = null;
+      setIdentity(user.login); rememberSnapshot(current); setRevision(value => value + 1);
+      setTeamPublication(initialPublication);
       setNotice('Espace privé connecté. Les dossiers du club sont à jour.');
     } catch (failure) {
       next?.destroy();
@@ -82,10 +112,11 @@ export function PrivateClubProvider({ children }: { children: ReactNode }) {
   }
   function disconnect() {
     generation.current++; pendingClient.current?.destroy(); pendingClient.current = null; client.current?.destroy(); client.current = null;
-    lock.current = false; setConnecting(false); setBusy(false); setSnapshot(null); setIdentity(''); setError(''); setNotice(''); setRevision(value => value + 1);
+    publicClient.current = null; publicTeam.current = null; snapshotRef.current = null;
+    lock.current = false; setConnecting(false); setBusy(false); setSnapshot(null); setIdentity(''); setError(''); setNotice(''); setTeamPublication(initialPublication); setRevision(value => value + 1);
   }
   function rejectPrivateSession(failure: unknown) {
-    if (!(failure instanceof PrivateClubError) || !['authentication', 'permission', 'privacy', 'not-found'].includes(failure.code)) return false;
+    if (!(failure instanceof PrivateClubError || failure instanceof GitHubAdminError) || !['authentication', 'permission', 'privacy', 'not-found'].includes(failure.code)) return false;
     const message = errorText(failure);
     disconnect(); setError(message);
     return true;
@@ -97,21 +128,65 @@ export function PrivateClubProvider({ children }: { children: ReactNode }) {
     try {
       const current = await api.load();
       if (currentGeneration !== generation.current) return null;
-      setSnapshot(current); setNotice('Les dossiers privés ont été actualisés.'); return current;
+      rememberSnapshot(current); updateTeamStatus(current); setNotice('Les dossiers privés ont été actualisés.'); return current;
     } catch (failure) { if (currentGeneration === generation.current && !rejectPrivateSession(failure)) setError(errorText(failure)); return null; }
     finally { if (currentGeneration === generation.current) { lock.current = false; setBusy(false); } }
   }
   async function reload() { return Boolean(await readSnapshot()); }
+  async function publishFromSnapshot(api: GitHubPrivateClubClient, currentGeneration: number, current?: PrivateClubSnapshot) {
+    const publisher = publicClient.current;
+    if (!publisher) {
+      if (currentGeneration === generation.current) setTeamPublication({ state: 'error', message: 'Reconnectez-vous à l’administration du site pour publier l’équipe.' });
+      return false;
+    }
+    setTeamPublication({ state: 'publishing', message: 'Mise à jour des noms et des rôles de l’équipe sur le site…' });
+    try {
+      const result = await publishCurrentClubTeam(api, publisher, current, () => currentGeneration === generation.current && publicClient.current === publisher);
+      if (currentGeneration !== generation.current) return false;
+      rememberSnapshot(result.snapshot); publicTeam.current = result.team;
+      setTeamPublication({ state: 'published', message: result.changed ? 'L’équipe est enregistrée. La mise à jour du site est lancée et peut prendre quelques minutes.' : 'Les noms et les rôles de l’équipe sont enregistrés pour le site.', ...(result.changed ? { url: result.url } : {}) });
+      return true;
+    } catch (failure) {
+      if (currentGeneration === generation.current && !rejectPrivateSession(failure)) setTeamPublication({ state: 'error', message: 'Les fiches sont enregistrées, mais la présentation publique doit être mise à jour. ' + errorText(failure) });
+      return false;
+    }
+  }
+  async function publishTeam() {
+    if (lock.current || !client.current) return false;
+    const api = client.current; const currentGeneration = generation.current;
+    lock.current = true; setBusy(true);
+    try { return await publishFromSnapshot(api, currentGeneration); }
+    finally { if (currentGeneration === generation.current) { lock.current = false; setBusy(false); } }
+  }
   async function run(operation: PrivateOperation, message: string) {
     if (lock.current || !client.current) return false;
     const api = client.current; const currentGeneration = generation.current;
+    const previousSnapshot = snapshotRef.current;
     lock.current = true; setBusy(true); setError(''); setNotice('');
     try {
       await operation(api);
       if (currentGeneration !== generation.current) return false;
       setNotice(message);
-      try { const current = await api.load(); if (currentGeneration === generation.current) setSnapshot(current); }
-      catch (failure) { if (currentGeneration === generation.current && !rejectPrivateSession(failure)) setNotice(`${message} Actualisez pour retrouver la dernière version.`); }
+      let current: PrivateClubSnapshot;
+      try {
+        current = await api.load();
+        if (currentGeneration !== generation.current) return false;
+        rememberSnapshot(current);
+      } catch (failure) {
+        if (currentGeneration === generation.current && !rejectPrivateSession(failure)) {
+          setNotice(`${message} Actualisez pour retrouver la dernière version.`);
+          setTeamPublication({ state: 'error', message: 'L’enregistrement est confirmé. La présentation de l’équipe reste à vérifier : réessayez sa publication.' });
+        }
+        return currentGeneration === generation.current;
+      }
+      try {
+        const target = projectPublicTeam(current);
+        const sourceChanged = !previousSnapshot || [PRIVATE_CLUB_MEMBERS_PATH, PRIVATE_CLUB_ROLES_PATH].some(path => previousSnapshot.fileShas[path] !== current.fileShas[path]);
+        if (sourceChanged) await publishFromSnapshot(api, currentGeneration, current);
+        else if (publicTeam.current && samePublicTeam(target, publicTeam.current)) updateTeamStatus(current);
+        else if (target.members.length || publicTeam.current?.members.length) await publishFromSnapshot(api, currentGeneration, current);
+        else updateTeamStatus(current);
+      } catch (failure) { if (currentGeneration === generation.current) setTeamPublication({ state: 'error', message: 'Les fiches sont enregistrées. ' + errorText(failure) }); }
       return currentGeneration === generation.current;
     } catch (failure) { if (currentGeneration === generation.current && !rejectPrivateSession(failure)) setError(errorText(failure)); return false; }
     finally { if (currentGeneration === generation.current) { lock.current = false; setBusy(false); } }
@@ -126,7 +201,7 @@ export function PrivateClubProvider({ children }: { children: ReactNode }) {
     } catch (failure) { if (currentGeneration === generation.current && !rejectPrivateSession(failure)) setError(errorText(failure)); }
     finally { if (currentGeneration === generation.current) { lock.current = false; setBusy(false); } }
   }
-  return <PrivateClubContext.Provider value={{ connected: !!snapshot && !!client.current, connecting, busy, snapshot, identity, error, notice, revision, connect, disconnect, reload, readSnapshot, run, download, clearMessages: () => { setError(''); setNotice(''); } }}>{children}</PrivateClubContext.Provider>;
+  return <PrivateClubContext.Provider value={{ connected: !!snapshot && !!client.current, connecting, busy, snapshot, identity, error, notice, revision, teamPublication, bindTeamPublisher, publishTeam, connect, disconnect, reload, readSnapshot, run, download, clearMessages: () => { setError(''); setNotice(''); } }}>{children}</PrivateClubContext.Provider>;
 }
 
 export function usePrivateClub() {
@@ -195,14 +270,14 @@ function newMember(season: string): PrivateMember {
   return {
     id: crypto.randomUUID(), firstName: '', lastName: '', salutation: '', birthDate: '', email: '',
     phone: '', secondaryPhone: '', address: '', postalCode: '', city: '', country: '',
-    emergencyContact: '', level: '', diplomaIds: [], training: [], role: 'member', groups: [], calendarUserId: '', calendarEnabled: false, calendarCordir: false,
+    emergencyContact: '', level: '', diplomaIds: [], roleIds: [], training: [], role: 'member', groups: [], calendarUserId: '', calendarEnabled: false, calendarCordir: false,
     caciExpiry: '', licenseExpiry: '', licenseNumber: '', insurance: '', status: 'pending', season,
     membershipFormReceived: false, notes: '', archived: false, updatedAt: new Date().toISOString(),
   };
 }
 type MemberDraft = {
   value: PrivateMember; base: PrivateClubSnapshot; original: string;
-  groupsText: string; originalGroupsText: string; trainingText: string; originalTrainingText: string; isNew: boolean; newDiplomas: PrivateDiploma[];
+  groupsText: string; originalGroupsText: string; trainingText: string; originalTrainingText: string; isNew: boolean; newDiplomas: PrivateDiploma[]; newRoles: PrivateRole[];
 };
 const EMPTY_MEMBERS: PrivateMember[] = [];
 function searchText(value: string) { return value.normalize('NFKD').replace(/\p{M}/gu, '').replace(/\s+/gu, ' ').toLocaleLowerCase('fr-FR').trim(); }
@@ -307,33 +382,46 @@ export function PrivateMembersPanel({ season }: { season: string }) {
   const [showArchived, setShowArchived] = useState(false);
   const [diplomaFilter, setDiplomaFilter] = useState<string[]>([]);
   const [diplomaMode, setDiplomaMode] = useState<'any' | 'all'>('any');
+  const [roleFilter, setRoleFilter] = useState<string[]>([]);
+  const [roleMode, setRoleMode] = useState<'any' | 'all'>('any');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [editor, setEditor] = useState<MemberDraft | null>(null);
   const [localError, setLocalError] = useState('');
   const [memberDocuments, setMemberDocuments] = useState<string | null>(null);
   const [catalogueOpen, setCatalogueOpen] = useState(false);
+  const [roleCatalogueOpen, setRoleCatalogueOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [assignment, setAssignment] = useState<{ memberIds: string[]; base: PrivateClubSnapshot } | null>(null);
+  const [roleAssignment, setRoleAssignment] = useState<{ memberIds: string[]; base: PrivateClubSnapshot } | null>(null);
   const [inlineDiploma, setInlineDiploma] = useState<PrivateDiploma | null>(null);
   const [inlineNotice, setInlineNotice] = useState('');
-  const dirty = !!editor && (JSON.stringify(editor.value) !== editor.original || editor.groupsText !== editor.originalGroupsText || editor.trainingText !== editor.originalTrainingText || !!(inlineDiploma?.name || inlineDiploma?.category || inlineDiploma?.description));
+  const [inlineRole, setInlineRole] = useState<PrivateRole | null>(null);
+  const [inlineRoleNotice, setInlineRoleNotice] = useState('');
+  const dirty = !!editor && (JSON.stringify(editor.value) !== editor.original || editor.groupsText !== editor.originalGroupsText || editor.trainingText !== editor.originalTrainingText || !!(inlineDiploma?.name || inlineDiploma?.category || inlineDiploma?.description || inlineRole?.name || inlineRole?.description));
   useUnsavedGuard(dirty || context.busy);
   useEffect(() => {
     setEditor(null); setLocalError(''); setMemberDocuments(null); setQuery(''); setStatus('all'); setShowArchived(false);
     setDiplomaFilter([]); setDiplomaMode('any'); setSelectedIds(new Set()); setCatalogueOpen(false); setImportOpen(false); setAssignment(null); setInlineDiploma(null); setInlineNotice('');
+    setRoleFilter([]); setRoleMode('any'); setRoleCatalogueOpen(false); setRoleAssignment(null); setInlineRole(null); setInlineRoleNotice('');
   }, [context.revision]);
   const members = context.snapshot?.members || EMPTY_MEMBERS;
   const diplomas = useMemo(() => [...(context.snapshot?.diplomas || [])].sort((a, b) => a.category.localeCompare(b.category, 'fr') || a.name.localeCompare(b.name, 'fr', { numeric: true })), [context.snapshot]);
+  const roles = useMemo(() => sortClubRoles(context.snapshot?.roles || []), [context.snapshot]);
   useEffect(() => {
     const known = new Set(diplomas.map(diploma => diploma.id));
     setDiplomaFilter(previous => previous.every(id => known.has(id)) ? previous : previous.filter(id => known.has(id)));
   }, [diplomas]);
-  useEffect(() => { setSelectedIds(new Set()); }, [query, status, showArchived, diplomaFilter, diplomaMode]);
+  useEffect(() => {
+    const known = new Set(roles.map(role => role.id));
+    setRoleFilter(previous => previous.every(id => known.has(id)) ? previous : previous.filter(id => known.has(id)));
+  }, [roles]);
+  useEffect(() => { setSelectedIds(new Set()); }, [query, status, showArchived, diplomaFilter, diplomaMode, roleFilter, roleMode]);
   const filtered = useMemo(() => members.filter(member => {
-    if (member.archived !== showArchived || (status !== 'all' && member.status !== status) || !matchesMemberDiplomas(member, diplomaFilter, diplomaMode)) return false;
+    if (member.archived !== showArchived || (status !== 'all' && member.status !== status) || !matchesMemberDiplomas(member, diplomaFilter, diplomaMode) || !matchesMemberRoles(member, roleFilter, roleMode)) return false;
     const diplomaNames = diplomas.filter(diploma => member.diplomaIds.includes(diploma.id)).map(diplomaLabel).join(' ');
-    return searchText([member.firstName, member.lastName, member.email, member.phone, member.secondaryPhone, member.licenseNumber, member.city, ...member.groups, diplomaNames].join(' ')).includes(searchText(query));
-  }).sort((a, b) => (a.lastName + ' ' + a.firstName).localeCompare(b.lastName + ' ' + b.firstName, 'fr')), [members, query, status, showArchived, diplomas, diplomaFilter, diplomaMode]);
+    const roleNames = roles.filter(role => (member.roleIds || []).includes(role.id)).map(role => role.name).join(' ');
+    return searchText([member.firstName, member.lastName, member.email, member.phone, member.secondaryPhone, member.licenseNumber, member.city, ...member.groups, diplomaNames, roleNames].join(' ')).includes(searchText(query));
+  }).sort((a, b) => (a.lastName + ' ' + a.firstName).localeCompare(b.lastName + ' ' + b.firstName, 'fr')), [members, query, status, showArchived, diplomas, diplomaFilter, diplomaMode, roles, roleFilter, roleMode]);
   const selectedMembers = filtered.filter(member => selectedIds.has(member.id));
   const allSelected = filtered.length > 0 && selectedMembers.length === filtered.length;
   const groupedDiplomas = useMemo(() => {
@@ -342,6 +430,7 @@ export function PrivateMembersPanel({ season }: { season: string }) {
     return [...groups.entries()];
   }, [diplomas]);
   const editorDiplomas = useMemo(() => [...diplomas, ...(editor?.newDiplomas || [])].sort((a, b) => a.category.localeCompare(b.category, 'fr') || a.name.localeCompare(b.name, 'fr', { numeric: true })), [diplomas, editor?.newDiplomas]);
+  const editorRoles = useMemo(() => sortClubRoles([...roles, ...(editor?.newRoles || [])]), [roles, editor?.newRoles]);
   const editorGroupedDiplomas = useMemo(() => {
     const groups = new Map<string, PrivateDiploma[]>();
     for (const diploma of editorDiplomas) { const category = diploma.category || 'Autres diplômes'; groups.set(category, [...(groups.get(category) || []), diploma]); }
@@ -350,14 +439,15 @@ export function PrivateMembersPanel({ season }: { season: string }) {
   if (!context.connected || !context.snapshot) return <PrivateAccess/>;
   const snapshot = context.snapshot;
   const active = members.filter(member => !member.archived);
-  const hasFilters = !!query || status !== 'all' || diplomaFilter.length > 0;
+  const hasFilters = !!query || status !== 'all' || diplomaFilter.length > 0 || roleFilter.length > 0;
   function open(value?: PrivateMember) {
-    const next = copy(value || newMember(season)); context.clearMessages(); setLocalError(''); setInlineDiploma(null); setInlineNotice('');
-    setEditor({ value: next, original: JSON.stringify(next), base: snapshot, groupsText: next.groups.join(', '), originalGroupsText: next.groups.join(', '), trainingText: next.training.join('\n'), originalTrainingText: next.training.join('\n'), isNew: !value, newDiplomas: [] });
+    const next = copy(value || newMember(season)); next.roleIds ||= []; context.clearMessages(); setLocalError(''); setInlineDiploma(null); setInlineNotice(''); setInlineRole(null); setInlineRoleNotice('');
+    setEditor({ value: next, original: JSON.stringify(next), base: snapshot, groupsText: next.groups.join(', '), originalGroupsText: next.groups.join(', '), trainingText: next.training.join('\n'), originalTrainingText: next.training.join('\n'), isNew: !value, newDiplomas: [], newRoles: [] });
   }
-  function close() { if (context.busy) return; if (dirty && !window.confirm('Quitter cette fiche sans enregistrer ?')) return; setEditor(null); setLocalError(''); setInlineDiploma(null); setInlineNotice(''); }
+  function close() { if (context.busy) return; if (dirty && !window.confirm('Quitter cette fiche sans enregistrer ?')) return; setEditor(null); setLocalError(''); setInlineDiploma(null); setInlineNotice(''); setInlineRole(null); setInlineRoleNotice(''); }
   function set<K extends keyof PrivateMember>(key: K, value: PrivateMember[K]) { if (editor) setEditor({ ...editor, value: { ...editor.value, [key]: value } }); }
   function toggleDiploma(id: string) { if (editor) set('diplomaIds', editor.value.diplomaIds.includes(id) ? editor.value.diplomaIds.filter(value => value !== id) : [...editor.value.diplomaIds, id]); setInlineNotice(''); }
+  function toggleRole(id: string) { if (editor) set('roleIds', editor.value.roleIds.includes(id) ? editor.value.roleIds.filter(value => value !== id) : [...editor.value.roleIds, id]); setInlineRoleNotice(''); }
   function toggleSelection(id: string) { setSelectedIds(previous => { const next = new Set(previous); if (next.has(id)) next.delete(id); else next.add(id); return next; }); }
   function toggleAll() { setSelectedIds(allSelected ? new Set() : new Set(filtered.map(member => member.id))); }
   function beginInlineDiploma() { setInlineDiploma({ id: crypto.randomUUID(), name: '', category: '', description: '', grantsTrainingAccess: false, updatedAt: new Date().toISOString() }); setInlineNotice(''); setLocalError(''); }
@@ -374,10 +464,24 @@ export function PrivateMembersPanel({ season }: { season: string }) {
       setInlineNotice(existing ? 'Ce diplôme existe déjà : il est sélectionné sur la fiche.' : 'Le diplôme sera créé et attribué lors de l’enregistrement de cette fiche.');
     } catch (failure) { setLocalError(errorText(failure)); }
   }
+  function beginInlineRole() { setInlineRole(createClubRole(editorRoles)); setInlineRoleNotice(''); setLocalError(''); }
+  function addInlineRole() {
+    if (!editor || !inlineRole) return;
+    setLocalError('');
+    try {
+      const role = validatePrivateRole(inlineRole);
+      const existing = editorRoles.find(item => searchText(item.name) === searchText(role.name));
+      const selectedId = existing?.id || role.id;
+      setEditor({ ...editor, value: { ...editor.value, roleIds: [...new Set([...editor.value.roleIds, selectedId])] }, newRoles: existing ? editor.newRoles : [...editor.newRoles, role] });
+      setInlineRole(null);
+      setInlineRoleNotice(existing ? 'Ce rôle existe déjà : il est sélectionné sur la fiche.' : 'Le rôle sera créé et attribué lors de l’enregistrement de cette fiche.');
+    } catch (failure) { setLocalError(errorText(failure)); }
+  }
   async function save(event: FormEvent) {
     event.preventDefault(); if (!editor) return; setLocalError('');
     try {
       if (inlineDiploma && (inlineDiploma.name || inlineDiploma.category || inlineDiploma.description)) throw new Error('Ajoutez le nouveau diplôme à la fiche, ou annulez sa création avant d’enregistrer.');
+      if (inlineRole && (inlineRole.name || inlineRole.description)) throw new Error('Ajoutez le nouveau rôle à la fiche, ou annulez sa création avant d’enregistrer.');
       if (editor.value.calendarUserId && !MEMBER_ACCOUNT_UUID.test(editor.value.calendarUserId)) {
         const accountField = event.currentTarget.querySelector<HTMLInputElement>('input[name="calendarUserId"]');
         const accountDetails = accountField?.closest('details');
@@ -387,19 +491,21 @@ export function PrivateMembersPanel({ season }: { season: string }) {
       }
       const value = validatePrivateMember({ ...editor.value, groups: editor.groupsText.split(',').map(value => value.trim()).filter(Boolean), training: editor.trainingText.split('\n').map(value => value.trim()).filter(Boolean) });
       const newDiplomas = editor.newDiplomas.filter(diploma => value.diplomaIds.includes(diploma.id));
-      if (await context.run(client => client.saveMember(value, editor.base, newDiplomas), 'Fiche adhérent enregistrée dans l’espace privé.')) { setEditor(null); setInlineDiploma(null); setInlineNotice(''); }
+      const newRoles = editor.newRoles.filter(role => value.roleIds.includes(role.id));
+      if (await context.run(client => client.saveMember(value, editor.base, newDiplomas, newRoles), 'Fiche adhérent enregistrée dans l’espace privé.')) { setEditor(null); setInlineDiploma(null); setInlineNotice(''); setInlineRole(null); setInlineRoleNotice(''); }
     } catch (failure) { setLocalError(errorText(failure)); }
   }
   async function archive(member: PrivateMember) {
     const action = member.archived ? 'rétablir' : 'archiver';
-    if (!window.confirm('Voulez-vous ' + action + ' la fiche de ' + memberName(member) + ' ? ' + (member.archived ? '' : 'Elle restera consultable dans les archives et ses droits à l’espace membre seront désactivés.'))) return;
+    const teamChange = (member.roleIds || []).length ? member.archived ? ' Ses rôles seront à nouveau affichés dans l’équipe du club.' : ' Son nom et ses rôles seront retirés de l’équipe publique.' : '';
+    if (!window.confirm('Voulez-vous ' + action + ' la fiche de ' + memberName(member) + ' ? ' + (member.archived ? '' : 'Elle restera consultable dans les archives et ses droits à l’espace membre seront désactivés.') + teamChange)) return;
     await context.run(client => client.archiveMember(member.id, !member.archived, snapshot), member.archived ? 'Fiche rétablie dans les adhérents.' : 'Fiche archivée. Elle peut être rétablie à tout moment.');
   }
   function exportMembers() {
     const chosen = selectedMembers.length ? selectedMembers : filtered;
-    const headers = ['Prénom', 'Nom', 'Email', 'Téléphone principal', 'Autre téléphone', 'Saison', 'État du dossier', 'Diplômes acquis', 'Préparations', 'Niveau historique', 'Fonction', 'Groupes', 'Dossier adhésion reçu', 'Numéro de licence', 'Validité licence', 'Validité CACI'];
+    const headers = ['Prénom', 'Nom', 'Email', 'Téléphone principal', 'Autre téléphone', 'Saison', 'État du dossier', 'Rôles du club', 'Diplômes acquis', 'Préparations', 'Niveau historique', 'Fonction historique', 'Groupes', 'Dossier adhésion reçu', 'Numéro de licence', 'Validité licence', 'Validité CACI'];
     const escape = (value: unknown) => { let cell = String(value ?? ''); if (/^\s*[=+@-]/u.test(cell) || /^[\t\r\n]/u.test(cell)) cell = "'" + cell; return '"' + cell.replace(/"/g, '""') + '"'; };
-    const rows = chosen.map(member => [member.firstName, member.lastName, member.email, member.phone, member.secondaryPhone, member.season, STATUS[member.status], diplomas.filter(diploma => member.diplomaIds.includes(diploma.id)).map(diplomaLabel).join(' | '), member.training.join(' | '), member.level, ROLE[member.role], member.groups.join(', '), member.membershipFormReceived ? 'Oui' : 'Non', member.licenseNumber, member.licenseExpiry, member.caciExpiry]);
+    const rows = chosen.map(member => [member.firstName, member.lastName, member.email, member.phone, member.secondaryPhone, member.season, STATUS[member.status], roles.filter(role => (member.roleIds || []).includes(role.id)).map(role => role.name).join(' | '), diplomas.filter(diploma => member.diplomaIds.includes(diploma.id)).map(diplomaLabel).join(' | '), member.training.join(' | '), member.level, ROLE[member.role], member.groups.join(', '), member.membershipFormReceived ? 'Oui' : 'Non', member.licenseNumber, member.licenseExpiry, member.caciExpiry]);
     downloadBlob(new Blob(['\ufeff' + [headers, ...rows].map(row => row.map(escape).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' }), selectedMembers.length ? 'selection-adherents-du-club.csv' : 'adherents-du-club.csv');
   }
   const relatedMember = members.find(member => member.id === memberDocuments);
@@ -412,16 +518,18 @@ export function PrivateMembersPanel({ season }: { season: string }) {
       <div><FileCheck2 size={20}/><strong>{active.filter(member => !member.membershipFormReceived).length}</strong><span>dossiers d’adhésion à recevoir</span></div>
     </div>
     <div className="pvc-toolbar">
-      <div className="pvc-intro"><h2>Les membres du club</h2><p>Retrouvez les coordonnées, les diplômes et les dossiers de chaque adhérent.</p></div>
+      <div className="pvc-intro"><h2>Les membres du club</h2><p>Retrouvez les coordonnées, les rôles, les diplômes et les dossiers de chaque adhérent.</p></div>
       <div className="pvc-actions">
         <button type="button" className="adm-btn adm-btn-subtle" disabled={context.busy} onClick={() => { context.clearMessages(); setImportOpen(true); }}><Upload size={17}/>Importer</button>
         <button type="button" className="adm-btn adm-btn-subtle" disabled={context.busy} onClick={() => { context.clearMessages(); setCatalogueOpen(true); }}><GraduationCap size={18}/>Gérer les diplômes</button>
+        <button type="button" className="adm-btn adm-btn-subtle" disabled={context.busy} onClick={() => { context.clearMessages(); setRoleCatalogueOpen(true); }}><Users size={18}/>Gérer les rôles</button>
         <button type="button" className="adm-btn" disabled={context.busy} onClick={() => open()}><Plus size={18}/>Ajouter un membre</button>
       </div>
     </div>
+    <TeamPublicationStatus/>
     <div className="pvc-member-filters">
       <div className="pvc-filters">
-        <label className="adm-search"><Search size={17}/><input aria-label="Rechercher un adhérent" value={query} placeholder="Nom, email, licence, diplôme…" onChange={event => setQuery(event.target.value)}/></label>
+        <label className="adm-search"><Search size={17}/><input aria-label="Rechercher un adhérent" value={query} placeholder="Nom, email, licence, diplôme, rôle…" onChange={event => setQuery(event.target.value)}/></label>
         <label className="pvc-select"><span>Statut</span><select value={status} onChange={event => setStatus(event.target.value)}><option value="all">Tous les statuts</option>{Object.entries(STATUS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
         <label className="pvc-check"><input type="checkbox" checked={showArchived} onChange={event => setShowArchived(event.target.checked)}/>Fiches archivées</label>
       </div>
@@ -435,6 +543,16 @@ export function PrivateMembersPanel({ season }: { season: string }) {
         {diplomaFilter.length > 0 && <><label className="pvc-select"><span>Critère de sélection</span><select aria-label="Correspondance des diplômes" value={diplomaMode} onChange={event => setDiplomaMode(event.target.value as 'any' | 'all')}><option value="any">Au moins un de ces diplômes</option><option value="all">Tous ces diplômes</option></select></label><button type="button" className="adm-text-link" onClick={() => setDiplomaFilter([])}>Effacer les diplômes</button></>}
       </div>
       {diplomaFilter.length > 0 && <div className="pvc-selected-filters" aria-label="Diplômes sélectionnés">{diplomas.filter(diploma => diplomaFilter.includes(diploma.id)).map(diploma => <button type="button" className="pvc-filter-chip" key={diploma.id} onClick={() => setDiplomaFilter(previous => previous.filter(id => id !== diploma.id))} aria-label={'Retirer le filtre ' + diplomaLabel(diploma)}>{diplomaLabel(diploma)}<X size={13}/></button>)}</div>}
+      <div className="pvc-diploma-controls pvc-role-controls">
+        <details className="pvc-diploma-filter">
+          <summary><Users size={18}/><span>{roleFilter.length ? roleFilter.length + ' rôle' + (roleFilter.length > 1 ? 's sélectionnés' : ' sélectionné') : 'Filtrer par rôle'}</span><ChevronDown size={16}/></summary>
+          <div className="pvc-diploma-filter-body">
+            {roles.length ? <fieldset className="pvc-diploma-group"><legend>Rôles du club</legend>{roles.map(role => <label className="pvc-check" key={role.id}><input type="checkbox" checked={roleFilter.includes(role.id)} onChange={event => setRoleFilter(previous => event.target.checked ? [...previous, role.id] : previous.filter(id => id !== role.id))}/>{role.name}</label>)}</fieldset> : <p>Aucun rôle dans le catalogue. Utilisez « Gérer les rôles » pour en créer.</p>}
+          </div>
+        </details>
+        {roleFilter.length > 0 && <><label className="pvc-select"><span>Critère de sélection</span><select aria-label="Correspondance des rôles" value={roleMode} onChange={event => setRoleMode(event.target.value as 'any' | 'all')}><option value="any">Au moins un de ces rôles</option><option value="all">Tous ces rôles</option></select></label><button type="button" className="adm-text-link" onClick={() => setRoleFilter([])}>Effacer les rôles</button></>}
+      </div>
+      {roleFilter.length > 0 && <div className="pvc-selected-filters" aria-label="Rôles sélectionnés">{roles.filter(role => roleFilter.includes(role.id)).map(role => <button type="button" className="pvc-filter-chip pvc-role-filter-chip" key={role.id} onClick={() => setRoleFilter(previous => previous.filter(id => id !== role.id))} aria-label={'Retirer le filtre de rôle ' + role.name}>{role.name}<X size={13}/></button>)}</div>}
       <FilteredMemberEmails key={context.revision} members={filtered} disabled={context.busy}/>
     </div>
     <div className="pvc-selection-bar">
@@ -442,6 +560,7 @@ export function PrivateMembersPanel({ season }: { season: string }) {
       <span className="pvc-selection-count" role="status">{selectedMembers.length ? selectedMembers.length + ' membre' + (selectedMembers.length > 1 ? 's sélectionnés' : ' sélectionné') : 'Cochez les membres à sélectionner'}</span>
       {selectedMembers.length > 0 && <button type="button" className="adm-text-link" onClick={() => setSelectedIds(new Set())}>Tout désélectionner</button>}
       {selectedMembers.length > 0 && <button type="button" className="adm-btn adm-btn-small" disabled={context.busy} onClick={() => { context.clearMessages(); setAssignment({ memberIds: selectedMembers.map(member => member.id), base: snapshot }); }}><GraduationCap size={17}/>Affecter un diplôme</button>}
+      {selectedMembers.length > 0 && <button type="button" className="adm-btn adm-btn-small" disabled={context.busy} onClick={() => { context.clearMessages(); setRoleAssignment({ memberIds: selectedMembers.map(member => member.id), base: snapshot }); }}><Users size={17}/>Affecter un rôle</button>}
       <button type="button" className="adm-btn adm-btn-subtle adm-btn-small" disabled={context.busy || !filtered.length} onClick={exportMembers}><Download size={16}/>{selectedMembers.length ? 'Exporter la sélection' : 'Exporter les résultats'}</button>
     </div>
     {filtered.length ? <div className="pvc-member-list">{filtered.map(member => <article key={member.id} className={'pvc-member-card pvc-selectable-card' + (selectedIds.has(member.id) ? ' pvc-member-selected' : '')}>
@@ -450,11 +569,12 @@ export function PrivateMembersPanel({ season }: { season: string }) {
       <div className="pvc-member-main">
         <h3>{memberName(member)}</h3><p>{member.email || 'Email non renseigné'}{member.phone && <><span aria-hidden="true"> · </span>{member.phone}</>}</p>
         <div className="pvc-tags"><span className={'pvc-status pvc-status-' + member.status}>{STATUS[member.status]}</span>{member.archived && <span className="pvc-tag">Archivé</span>}{member.season && <span className="pvc-tag">{member.season}</span>}</div>
+        {(member.roleIds || []).length > 0 && <div className="pvc-member-roles" aria-label="Rôles dans le club">{roles.filter(role => member.roleIds.includes(role.id)).map(role => <span className="pvc-role-tag" key={role.id}><Users size={13}/>{role.name}</span>)}</div>}
         <div className="pvc-member-diplomas" aria-label="Diplômes acquis">{member.diplomaIds.length ? diplomas.filter(diploma => member.diplomaIds.includes(diploma.id)).map(diploma => <span className="pvc-diploma-tag" key={diploma.id} title={diploma.category || undefined}><GraduationCap size={13}/>{diploma.name}</span>) : <span className="pvc-unqualified">Diplôme non renseigné</span>}</div>
       </div>
       <div className="pvc-member-summary"><span><FileCheck2 size={15}/>{member.membershipFormReceived ? 'Adhésion reçue' : 'Adhésion à recevoir'}</span><span>Licence : {dateText(member.licenseExpiry)}</span>{member.training.length > 0 && <span>En préparation : {member.training.join(', ')}</span>}</div>
       <div className="pvc-row-actions"><button className="adm-btn adm-btn-subtle adm-btn-small" disabled={context.busy} onClick={() => open(member)} aria-label={'Modifier la fiche de ' + memberName(member)}><Pencil size={15}/>Modifier</button><button className="adm-text-link" disabled={context.busy} onClick={() => setMemberDocuments(member.id)}>Documents ({snapshot.documents.filter(document => document.memberId === member.id && !document.archived).length})</button><button className="adm-text-link" disabled={context.busy} onClick={() => void archive(member)}>{member.archived ? 'Rétablir' : 'Archiver'}</button></div>
-    </article>)}</div> : <EmptyState title={hasFilters ? 'Aucun adhérent ne correspond' : showArchived ? 'Aucune fiche archivée' : 'Votre liste d’adhérents est prête'}>{hasFilters ? 'Modifiez votre recherche ou vos filtres de diplômes.' : showArchived ? 'Les fiches archivées apparaîtront ici et pourront être rétablies.' : 'Importez votre fichier préparé ou ajoutez le premier membre pour commencer.'}</EmptyState>}
+    </article>)}</div> : <EmptyState title={hasFilters ? 'Aucun adhérent ne correspond' : showArchived ? 'Aucune fiche archivée' : 'Votre liste d’adhérents est prête'}>{hasFilters ? 'Modifiez votre recherche ou vos filtres de diplômes et de rôles.' : showArchived ? 'Les fiches archivées apparaîtront ici et pourront être rétablies.' : 'Importez votre fichier préparé ou ajoutez le premier membre pour commencer.'}</EmptyState>}
     <p className="pvc-privacy-note"><LockKeyhole size={16}/>Ces fiches et leur export sont réservés aux administrateurs du club.</p>
     {editor && <PrivateDialog title={editor.isNew ? 'Ajouter un membre' : 'Fiche de ' + memberName(editor.value)} close={close} busy={context.busy} footer={<><span className="adm-muted"><LockKeyhole size={14}/>Dossier privé</span><button type="button" className="adm-btn adm-btn-subtle" onClick={close} disabled={context.busy}>Annuler</button><button className="adm-btn" type="submit" form="pvc-member-form" disabled={context.busy || (!dirty && !editor.isNew)}>{context.busy ? <LoaderCircle className="pvc-spin" size={17}/> : <ShieldCheck size={17}/>}Enregistrer</button></>}>
       <form id="pvc-member-form" onSubmit={save} className="adm-editor-content"><Messages localError={localError}/><fieldset disabled={context.busy} className="pvc-fieldset">
@@ -471,6 +591,7 @@ export function PrivateMembersPanel({ season }: { season: string }) {
           <Field label="Ville"><input autoComplete="off" value={editor.value.city} maxLength={120} onChange={event => set('city', event.target.value)}/></Field>
           <Field label="Pays"><input autoComplete="off" value={editor.value.country} maxLength={80} onChange={event => set('country', event.target.value)}/></Field>
         </div><Field label="Personne à prévenir" hint="Nom, lien de parenté et numéro de téléphone."><input autoComplete="off" value={editor.value.emergencyContact} maxLength={250} onChange={event => set('emergencyContact', event.target.value)}/></Field></section>
+        <MemberRoleFields roles={editorRoles} selectedIds={editor.value.roleIds} newRoleIds={editor.newRoles.map(role => role.id)} inlineRole={inlineRole} inlineNotice={inlineRoleNotice} archived={editor.value.archived} onToggle={toggleRole} onStart={beginInlineRole} onDraftChange={setInlineRole} onAdd={addInlineRole} onCancel={() => setInlineRole(null)}/>
         <section className="adm-section"><div className="pvc-section-title"><h3>Diplômes acquis</h3><span>{editor.value.diplomaIds.length} sélectionné{editor.value.diplomaIds.length > 1 ? 's' : ''}</span></div><p className="adm-form-note">Cochez les diplômes déjà obtenus. Un membre peut en avoir plusieurs, ou aucun pour le moment.</p>
           {editorDiplomas.length ? <div className="pvc-diploma-picker">{editorGroupedDiplomas.map(([category, items]) => <fieldset className="pvc-diploma-group" key={category}><legend>{category}</legend><div className="pvc-diploma-options">{items.map(diploma => <label className={'pvc-diploma-option' + (editor.value.diplomaIds.includes(diploma.id) ? ' pvc-diploma-option-selected' : '')} key={diploma.id}><input type="checkbox" checked={editor.value.diplomaIds.includes(diploma.id)} onChange={() => toggleDiploma(diploma.id)}/><span>{diploma.name}{editor.newDiplomas.some(item => item.id === diploma.id) && <small>Nouveau · créé à l’enregistrement de la fiche</small>}{diploma.grantsTrainingAccess && <small className="pvc-training-diploma">Ouvre l’agenda Entraînement</small>}{diploma.description && <small>{diploma.description}</small>}</span></label>)}</div></fieldset>)}</div> : <p className="pvc-inline-empty">Aucun diplôme n’a encore été créé. Vous pouvez en créer un ci-dessous et l’affecter à cette fiche.</p>}
           {inlineNotice && <p className="pvc-inline-notice" role="status"><Check size={16}/>{inlineNotice}</p>}
@@ -481,7 +602,6 @@ export function PrivateMembersPanel({ season }: { season: string }) {
         <section className="adm-section"><h3>Adhésion et pratique</h3><div className="adm-grid-two">
           <Field label="Saison"><input value={editor.value.season} maxLength={40} onChange={event => set('season', event.target.value)}/></Field>
           <Field label="État du dossier"><select value={editor.value.status} onChange={event => set('status', event.target.value as PrivateMember['status'])}>{Object.entries(STATUS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></Field>
-          <Field label="Fonction dans le club" hint="Fonction associative. Elle ne donne aucun droit de connexion à l’administration."><select value={editor.value.role} onChange={event => set('role', event.target.value as PrivateMember['role'])}>{Object.entries(ROLE).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></Field>
         </div><Field label="Groupes" hint="Séparez les groupes par une virgule."><input value={editor.groupsText} maxLength={1000} placeholder="Apnée, Plongée, Prépa N1" onChange={event => setEditor({ ...editor, groupsText: event.target.value })}/></Field><label className="pvc-check pvc-check-box"><input type="checkbox" checked={editor.value.membershipFormReceived} onChange={event => set('membershipFormReceived', event.target.checked)}/><span>Dossier d’adhésion reçu</span></label></section>
         <MemberCalendarAccessFields value={editor.value} diplomas={editorDiplomas} onChange={value => setEditor({ ...editor, value })}/>
         <section className="adm-section"><h3>Licence et certificat</h3><Field label="Numéro de licence"><input value={editor.value.licenseNumber} maxLength={80} onChange={event => set('licenseNumber', event.target.value)}/></Field><Field label="Assurance"><input value={editor.value.insurance} maxLength={200} onChange={event => set('insurance', event.target.value)}/></Field><div className="adm-grid-two"><Field label="Licence valable jusqu’au"><input type="date" value={editor.value.licenseExpiry} onChange={event => set('licenseExpiry', event.target.value)}/></Field><Field label="CACI valable jusqu’au"><input type="date" value={editor.value.caciExpiry} onChange={event => set('caciExpiry', event.target.value)}/></Field></div><p className="adm-form-note">Renseignez une date de validité vérifiée. Les mentions importées qui ne permettent pas de la déterminer sont conservées dans les notes.</p></section>
@@ -490,8 +610,10 @@ export function PrivateMembersPanel({ season }: { season: string }) {
     </PrivateDialog>}
     {relatedMember && <PrivateDialog title={'Documents de ' + memberName(relatedMember)} close={() => setMemberDocuments(null)} busy={context.busy} footer={<button className="adm-btn adm-btn-subtle" onClick={() => setMemberDocuments(null)} disabled={context.busy}>Fermer</button>}><Messages/>{relatedDocuments.length ? <div className="pvc-related-docs">{relatedDocuments.map(document => <div key={document.id}><FileText size={22}/><span><strong>{document.title}</strong><small>{document.category} · {fileSize(document.size)}</small></span><button className="adm-btn adm-btn-subtle adm-btn-small" disabled={context.busy} onClick={() => void context.download(document)}><Download size={16}/>Télécharger</button></div>)}</div> : <p className="adm-muted">Aucun document n’est encore rattaché à cette fiche. Pour en ajouter, ouvrez la rubrique Documents, puis choisissez cet adhérent lors de l’import.</p>}</PrivateDialog>}
     {catalogueOpen && <DiplomaCatalogueDialog close={() => setCatalogueOpen(false)}/>}
+    {roleCatalogueOpen && <RoleCatalogueDialog close={() => setRoleCatalogueOpen(false)}/>}
     {importOpen && <MemberImportDialog close={() => setImportOpen(false)}/>}
     {assignment && <DiplomaAssignmentDialog memberIds={assignment.memberIds} base={assignment.base} close={() => setAssignment(null)} openCatalogue={() => { setAssignment(null); setCatalogueOpen(true); }}/>}
+    {roleAssignment && <RoleAssignmentDialog memberIds={roleAssignment.memberIds} base={roleAssignment.base} close={() => setRoleAssignment(null)} openCatalogue={() => { setRoleAssignment(null); setRoleCatalogueOpen(true); }}/>}
   </section>;
 }
 
