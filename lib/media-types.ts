@@ -3,6 +3,8 @@ export const MAX_MEDIA_BODY = MAX_MEDIA_BYTES + 64 * 1024;
 
 export interface MediaPhoto {
   id: string;
+  kind?: "photo" | "video";
+  videoUrl?: string;
   version: number;
   title: string;
   alt: string;
@@ -17,7 +19,8 @@ export interface MediaPhoto {
   width: number;
   height: number;
   bytes: number;
-  format: "jpg" | "png" | "webp" | "gif";
+  /** Empty for an externally hosted video with no cover image. */
+  format: "jpg" | "png" | "webp" | "gif" | "";
   createdAt: string;
   updatedAt: string;
 }

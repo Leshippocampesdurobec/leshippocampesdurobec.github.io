@@ -1,8 +1,10 @@
 import { validateSiteSettings, type PublicSiteSettings } from './public-site-settings.mjs';
 import { validatePublicDocument, validatePublicPdf, type PublicDocument } from './public-documents.mjs';
+import { parsePublicVideoUrl } from './public-video.mjs';
 
 /** The editor can write public club content in this repository only. */
 export const ADMIN_REPOSITORY = 'Leshippocampesdurobec/leshippocampesdurobec.github.io';
+export const ADMIN_PRIVATE_REPOSITORY = 'Leshippocampesdurobec/Hippocampes-prive';
 export const ADMIN_BRANCH = 'main';
 export const ADMIN_SETTINGS_PATH = 'github-pages/content/site-settings.json';
 export const ADMIN_MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -15,7 +17,7 @@ const shaPattern = /^[a-f0-9]{40}$/;
 const rasterPattern = /\.(?:jpe?g|png|webp|gif)$/i;
 
 export interface AdminNews { title: string; date: string; excerpt: string; body: string; image: string; url: string }
-export interface AdminPhoto { title: string; image: string; alt: string; album: string; date: string; description: string; credit?: string; order: number }
+export interface AdminPhoto { title: string; image: string; alt: string; album: string; date: string; description: string; credit?: string; order: number; kind?: 'photo' | 'video'; videoUrl?: string }
 export interface ManagedRecord<T> { id: string; path: string; sha: string; data: T }
 export interface AdminMedia { path: string; repoPath: string; sha: string; name: string; size?: number }
 export interface AdminSnapshot {
@@ -91,19 +93,26 @@ export function validateAdminNews(value: unknown): AdminNews {
 }
 
 export function validateAdminPhoto(value: unknown): AdminPhoto {
-  const item = object(value, 'La photo');
-  knownFields(item, ['title', 'image', 'alt', 'album', 'date', 'description', 'credit', 'order']);
+  const item = object(value, 'Le média');
+  knownFields(item, ['title', 'image', 'alt', 'album', 'date', 'description', 'credit', 'order', 'kind', 'videoUrl']);
+  const kind = item.kind ?? 'photo';
+  if (kind !== 'photo' && kind !== 'video') invalid('Choisissez une photo ou une vidéo.');
+  let videoUrl = '';
+  if (kind === 'video') {
+    try { videoUrl = parsePublicVideoUrl(item.videoUrl).url; }
+    catch (error) { invalid(error instanceof Error ? error.message : 'Le lien de la vidéo est invalide.'); }
+  } else if (text(item.videoUrl, 'Le lien vidéo', 8192, true)) invalid('Une photo ne doit pas contenir de lien vidéo. Choisissez le type Vidéo pour publier ce lien.');
   const order = item.order ?? 0;
   if (typeof order !== 'number' || !Number.isSafeInteger(order) || order < 0 || order > 1000000) invalid('L’ordre de la photo doit être un entier entre 0 et 1 000 000.');
   return {
-    title: text(item.title, 'Le titre de la photo', 1000),
-    image: image(item.image, 'La photo', true),
+    title: text(item.title, 'Le titre du média', 1000),
+    image: image(item.image, kind === 'video' ? 'L’image de couverture' : 'La photo', true, kind === 'video'),
     alt: text(item.alt, 'La description de la photo', 2000, true),
     album: text(item.album, 'Le nom de l’album', 1000, true),
     date: date(item.date, 'La date de la sortie', true),
     description: text(item.description, 'La légende', 10000, true),
     credit: text(item.credit, 'Le crédit photo', 1000, true),
-    order,
+    order, kind, videoUrl,
   };
 }
 
@@ -184,17 +193,16 @@ export class GitHubAdminClient {
   #token: string;
   #fetch: typeof fetch;
   #controller = new AbortController();
-  #connected = false;
   #saving = false;
 
   constructor(token: string, fetcher: typeof fetch = fetch) {
     const trimmed = token.trim();
-    if (!/^(?:github_pat_[A-Za-z0-9_]{20,250}|ghp_[A-Za-z0-9]{30,255})$/.test(trimmed)) invalid('Utilisez un jeton GitHub personnel valide. Le propriétaire peut le limiter au dépôt leshippocampesdurobec.github.io ; les collaborateurs utilisent un jeton classique.');
+    if (!/^(?:github_pat_[A-Za-z0-9_]{20,250}|ghp_[A-Za-z0-9]{30,255})$/.test(trimmed)) invalid('Utilisez un jeton GitHub personnel valide autorisé sur le site et le dépôt privé du club. Le propriétaire peut le limiter à ces deux dépôts ; les administrateurs collaborateurs utilisent un jeton classique.');
     this.#token = trimmed;
     this.#fetch = fetcher;
   }
 
-  destroy() { this.#token = ''; this.#connected = false; this.#controller.abort(); }
+  destroy() { this.#token = ''; this.#controller.abort(); }
 
   async #request(path: string, method = 'GET', body?: unknown): Promise<Record<string, unknown>> {
     if (!this.#token || this.#controller.signal.aborted) throw new GitHubAdminError('authentication', 'Reconnectez-vous à GitHub pour enregistrer vos modifications.');
@@ -211,7 +219,7 @@ export class GitHubAdminClient {
     }
     if (!response.ok) {
       if (response.status === 401) throw new GitHubAdminError('authentication', 'Le jeton GitHub est invalide ou a expiré. Reconnectez-vous ; vos modifications restent dans le formulaire.');
-      if (response.status === 403 || response.status === 429) throw new GitHubAdminError('permission', response.headers.get('x-ratelimit-remaining') === '0' || response.status === 429 ? 'GitHub limite temporairement les requêtes. Attendez quelques instants avant de réessayer.' : 'GitHub refuse cette opération. Vérifiez que le jeton vise leshippocampesdurobec.github.io et autorise Contents en lecture et écriture.');
+      if (response.status === 403 || response.status === 429) throw new GitHubAdminError('permission', response.headers.get('x-ratelimit-remaining') === '0' || response.status === 429 ? 'GitHub limite temporairement les requêtes. Attendez quelques instants avant de réessayer.' : 'GitHub refuse cet accès administrateur. Vérifiez les droits sur le site et Hippocampes-prive, ainsi que l’autorisation Contents en lecture et écriture.');
       if (response.status === 409 || response.status === 422) throw new GitHubAdminError('conflict', 'Le dépôt a changé ou GitHub a refusé cette modification. Vos saisies sont conservées. Rechargez les contenus avant de réessayer.');
       if (response.status === 404) throw new GitHubAdminError('not-found', 'Le contenu GitHub est introuvable ou le jeton ne permet pas d’y accéder.');
       throw new GitHubAdminError('service', 'GitHub n’a pas confirmé l’opération. Vos modifications restent dans le formulaire.');
@@ -224,16 +232,30 @@ export class GitHubAdminClient {
   async connect(): Promise<{ login: string; avatarUrl: string }> {
     const user = await this.#request('/user');
     if (typeof user.login !== 'string' || !/^[A-Za-z0-9-]{1,39}$/.test(user.login)) throw new GitHubAdminError('response', 'L’identité GitHub n’a pas pu être vérifiée.');
-    const repo = await this.#request(REPO_API);
     // `permissions` is optional in GitHub's repository response. The verified
     // owner remains identifiable when it is absent; API mutations still enforce
     // the token's Contents permission. A read check is not a proof of write scope.
     const owner = user.login.toLowerCase() === ADMIN_REPOSITORY.split('/')[0].toLowerCase();
-    const hasAccess = repo.permissions === undefined ? owner : object(repo.permissions, 'Les droits GitHub').push === true;
-    if (typeof repo.full_name !== 'string' || repo.full_name.toLowerCase() !== ADMIN_REPOSITORY.toLowerCase() || !hasAccess) throw new GitHubAdminError('permission', 'Ce compte GitHub ne possède pas les droits d’écriture sur Leshippocampesdurobec/leshippocampesdurobec.github.io.');
-    this.#connected = true;
+    for (const [repository, isPrivate] of [[ADMIN_REPOSITORY, false], [ADMIN_PRIVATE_REPOSITORY, true]] as const) {
+      let repo: Record<string, unknown>;
+      try { repo = await this.#request(`/repos/${repository}`); }
+      catch (error) {
+        if (error instanceof GitHubAdminError && error.code === 'not-found') throw new GitHubAdminError('permission', 'Cet accès est réservé aux administrateurs autorisés sur les deux dépôts du club. Vérifiez les dépôts accessibles avec ce jeton.');
+        throw error;
+      }
+      const hasAccess = repo.permissions === undefined ? owner : object(repo.permissions, 'Les droits GitHub').push === true;
+      if (typeof repo.full_name !== 'string' || repo.full_name.toLowerCase() !== repository.toLowerCase() || repo.private !== isPrivate || repo.visibility !== (isPrivate ? 'private' : 'public') || repo.archived === true || repo.disabled === true || !hasAccess) throw new GitHubAdminError('permission', 'L’administration nécessite un accès d’écriture actif aux deux dépôts du club : site public et dossiers privés.');
+      if (isPrivate && repo.has_pages !== false) throw new GitHubAdminError('permission', 'L’administration est bloquée : le dépôt des dossiers doit rester privé et ne pas publier de site GitHub Pages.');
+    }
     const avatar = typeof user.avatar_url === 'string' && /^https:\/\/avatars\.githubusercontent\.com\//.test(user.avatar_url) ? user.avatar_url : '';
     return { login: user.login, avatarUrl: avatar };
+  }
+
+  async #mutation(path: string, method: 'POST' | 'PATCH', body: unknown) {
+    // Re-check the actual GitHub administrator before every upload/publication step.
+    // This reads repository metadata only, never the private member registers.
+    await this.connect();
+    return this.#request(REPO_API + path, method, body);
   }
 
   async #gitState(): Promise<GitState> {
@@ -265,8 +287,10 @@ export class GitHubAdminClient {
   }
 
   async load(): Promise<AdminSnapshot> {
-    if (!this.#connected) await this.connect();
-    return this.#snapshot(await this.#gitState());
+    await this.connect();
+    const snapshot = await this.#snapshot(await this.#gitState());
+    await this.connect();
+    return snapshot;
   }
 
   async #snapshot(state: GitState): Promise<AdminSnapshot> {
@@ -301,7 +325,7 @@ export class GitHubAdminClient {
     if (this.#saving) throw new GitHubAdminError('busy', 'Un enregistrement est déjà en cours.');
     this.#saving = true;
     try {
-      if (!this.#connected) await this.connect();
+      await this.connect();
       if (!Array.isArray(changes) || !changes.length || changes.length > 100) invalid('Choisissez entre 1 et 100 fichiers à enregistrer ensemble.');
       const commitMessage = text(message, 'Le résumé de la modification', 500);
       const paths = new Set<string>();
@@ -379,14 +403,14 @@ export class GitHubAdminClient {
       for (const change of prepared) {
         if (change.content === null) treeEntries.push({ path: change.path, mode: '100644', type: 'blob', sha: null });
         else if (change.kind === 'image' || change.kind === 'pdf') {
-          const blob = await this.#request(`${REPO_API}/git/blobs`, 'POST', { content: change.content, encoding: 'base64' });
+          const blob = await this.#mutation('/git/blobs', 'POST', { content: change.content, encoding: 'base64' });
           treeEntries.push({ path: change.path, mode: '100644', type: 'blob', sha: checkedSha(blob.sha) });
         } else treeEntries.push({ path: change.path, mode: '100644', type: 'blob', content: change.content });
       }
-      const tree = await this.#request(`${REPO_API}/git/trees`, 'POST', { base_tree: current.treeSha, tree: treeEntries });
-      const commit = await this.#request(`${REPO_API}/git/commits`, 'POST', { message: commitMessage, tree: checkedSha(tree.sha), parents: [current.headSha] });
+      const tree = await this.#mutation('/git/trees', 'POST', { base_tree: current.treeSha, tree: treeEntries });
+      const commit = await this.#mutation('/git/commits', 'POST', { message: commitMessage, tree: checkedSha(tree.sha), parents: [current.headSha] });
       const sha = checkedSha(commit.sha);
-      const updatedRef = await this.#request(`${REPO_API}/git/refs/heads/${ADMIN_BRANCH}`, 'PATCH', { sha, force: false });
+      const updatedRef = await this.#mutation(`/git/refs/heads/${ADMIN_BRANCH}`, 'PATCH', { sha, force: false });
       if (checkedSha(object(updatedRef.object, 'La branche enregistrée').sha) !== sha) throw new GitHubAdminError('response', 'GitHub n’a pas confirmé la version attendue. Rechargez les contenus pour vérifier l’enregistrement.');
       return { sha, url: `https://github.com/${ADMIN_REPOSITORY}/commit/${sha}` };
     } finally { this.#saving = false; }
