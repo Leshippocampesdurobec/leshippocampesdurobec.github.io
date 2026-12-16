@@ -7,6 +7,7 @@ import { GitHubAdminClient, GitHubAdminError, validateAdminNews, validateAdminPh
 import { ClubEditor, EventEditor, FeaturedEditor, NewsEditor, PhotoEditor } from './AdminEditors';
 import PublicDocumentsPanel from './PublicDocumentsPanel';
 import PrivateAgendaPanel from './PrivateAgendaPanel';
+import OutingAdminPanel from './OutingAdminPanel';
 import { PrivateClubProvider, PrivateMembersPanel, PrivateDocumentsPanel, usePrivateClub } from './PrivateClubPanel';
 import { AccessPanel } from './AccessPanel';
 import './admin.css';
@@ -17,7 +18,7 @@ const CMS = 'https://app.pagescms.org/leshippocampesdurobec/leshippocampesdurobe
 const TOKEN_HELP = 'https://docs.github.com/fr/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens';
 const SETTINGS_PATH = 'github-pages/content/site-settings.json';
 const CATEGORIES = { piscine: 'Piscine', formation: 'Formation', sortie: 'Sortie', club: 'Vie du club', ferie: 'Jour férié' };
-type Section = 'dashboard' | 'news' | 'photos' | 'agenda' | 'club' | 'members' | 'documents' | 'access' | 'settings';
+type Section = 'dashboard' | 'news' | 'photos' | 'agenda' | 'club' | 'members' | 'participations' | 'documents' | 'access' | 'settings';
 type ClubTab = 'presentation' | 'contact' | 'season' | 'faq';
 type EditValue =
   | { kind: 'news'; value: AdminNews; record?: ManagedRecord<AdminNews> }
@@ -27,7 +28,7 @@ type EditValue =
   | { kind: 'club'; value: PublicSiteSettings; tab: ClubTab };
 type Editor = EditValue & { base: AdminSnapshot; original: string; newPath?: string };
 type UploadPhoto = { id: string; file: File; preview: string; title: string; alt: string };
-type DeleteRequest = { label: string; changes: AdminChange[]; base: AdminSnapshot };
+type DeleteRequest = { eventId?: string; label: string; changes: AdminChange[]; base: AdminSnapshot };
 type AdminSession = { client: GitHubAdminClient; identity: { login: string; avatarUrl: string }; snapshot: AdminSnapshot };
 
 function today() {
@@ -93,6 +94,7 @@ function AdminAccessGate() {
   const [token, setToken] = useState('');
   const [connecting, setConnecting] = useState(false);
   const [connectionError, setConnectionError] = useState('');
+  const [connectionStep, setConnectionStep] = useState('');
   const [sessionMessage, setSessionMessage] = useState('');
   const pendingClient = useRef<GitHubAdminClient | null>(null);
   const activeClient = useRef<GitHubAdminClient | null>(null);
@@ -121,12 +123,16 @@ function AdminAccessGate() {
     const attempt = ++generation.current;
     const credential = token.trim(); setToken('');
     let api: GitHubAdminClient | null = null;
+    let step = 'Vérification du compte et des droits GitHub';
+    setConnectionStep(step);
     try {
       api = new GitHubAdminClient(credential); pendingClient.current = api;
       const identity = await api.connect();
       if (attempt !== generation.current) return;
+      step = 'Chargement des dossiers privés'; setConnectionStep(step);
       await privateClub.connect(credential);
       if (attempt !== generation.current) return;
+      step = 'Chargement des contenus du site'; setConnectionStep(step);
       const snapshot = await api.load();
       if (attempt !== generation.current) return;
       pendingClient.current = null; activeClient.current = api;
@@ -135,7 +141,7 @@ function AdminAccessGate() {
       api?.destroy();
       if (attempt === generation.current) {
         pendingClient.current = null; privateClub.disconnect(); setSession(null);
-        setConnectionError(failure instanceof Error ? failure.message : 'La connexion administrateur n’a pas pu être vérifiée.');
+        setConnectionError(step + ' : ' + (failure instanceof Error ? failure.message : 'La connexion administrateur n’a pas pu être vérifiée.'));
       }
     } finally {
       if (attempt !== generation.current) api?.destroy();
@@ -158,9 +164,9 @@ function AdminAccessGate() {
           <p id="admin-login-help" className="adm-form-note">GitHub vérifie votre identité et vos autorisations. La clé reste uniquement en mémoire dans cet onglet.</p>
           {connectionError && <div className="adm-error" role="alert">{connectionError}</div>}
           {sessionMessage && <p className="adm-auth-status" role="status">{sessionMessage}</p>}
-          <button className="adm-btn adm-auth-submit" type="submit" disabled={connecting || !token.trim()}>{connecting ? <LoaderCircle className="adm-spin" size={18}/> : <LockKeyhole size={18}/>} {connecting ? 'Vérification des autorisations…' : 'Ouvrir l’administration'}</button>
+          <button className="adm-btn adm-auth-submit" type="submit" disabled={connecting || !token.trim()}>{connecting ? <LoaderCircle className="adm-spin" size={18}/> : <LockKeyhole size={18}/>} {connecting ? connectionStep + '…' : 'Ouvrir l’administration'}</button>
         </form>
-        <div className="adm-auth-permissions"><strong>Qui peut se connecter ?</strong><p>Les administrateurs désignés dans « Accès et droits », avec un accès en écriture aux deux dépôts du club. Les droits Cordir et Entraînement ne donnent pas accès à l’administration.</p></div>
+        <div className="adm-auth-permissions"><strong>Qui peut se connecter ?</strong><p>Les administrateurs désignés dans « Accès et droits », avec un accès en écriture aux deux dépôts du club. Les droits CODIR et Entraînement ne donnent pas accès à l’administration.</p></div>
         <details className="adm-help-details"><summary>Première connexion : obtenir votre clé GitHub</summary><ol><li>Connectez-vous à GitHub avec votre compte autorisé par le club.</li><li>Le propriétaire <strong>Leshippocampesdurobec</strong> peut créer un jeton « Fine-grained » dans Settings → Developer settings → Personal access tokens.</li><li>Sélectionnez les deux dépôts <strong>leshippocampesdurobec.github.io</strong> et <strong>Hippocampes-prive</strong>, avec <strong>Contents: Read and write</strong>.</li><li>Copiez le jeton et collez-le dans le champ ci-dessus.</li></ol><p><strong>Administrateur invité :</strong> acceptez l’invitation sur chacun des deux dépôts. Les dépôts personnels d’un autre utilisateur nécessitent un jeton classique avec la portée <code>repo</code> ; choisissez une expiration courte et révoquez-le après usage.</p><a href={TOKEN_HELP} target="_blank" rel="noopener noreferrer">Consulter le guide GitHub <ExternalLink size={14}/></a></details>
       </section>
       <a className="adm-auth-return" href={PUBLIC_SITE}><ChevronLeft size={17}/>Retour au site du club</a>
@@ -198,8 +204,9 @@ function AdminWorkspace({ session, onSessionEnd }: { session: AdminSession; onSe
   const [uploadError, setUploadError] = useState('');
   const [preparingUpload, setPreparingUpload] = useState(false);
   const [deleteRequest, setDeleteRequest] = useState<DeleteRequest | null>(null);
+  const [validatingDeletion, setValidatingDeletion] = useState(false);
   const [agendaView, setAgendaView] = useState<'month' | 'list'>(() => window.innerWidth < 760 ? 'list' : 'month');
-  const [agendaScope, setAgendaScope] = useState<'public' | 'cordir' | 'training'>('public');
+  const [agendaScope, setAgendaScope] = useState<'public' | 'members' | 'cordir' | 'training'>('public');
   const [month, setMonth] = useState(today().slice(0, 7));
   const [category, setCategory] = useState('all');
   const [clubTab, setClubTab] = useState<ClubTab>('presentation');
@@ -301,6 +308,7 @@ function AdminWorkspace({ session, onSessionEnd }: { session: AdminSession; onSe
   }
   function askDelete() {
     if (!editor || editor.kind === 'club') return;
+    if (editor.kind === 'event' && privateClub.snapshot?.participation.registrations.some(item => item.eventKey === 'public:' + editor.value.id)) { setError('Cet événement possède des inscriptions. Conservez-le et fermez ses inscriptions depuis Sorties et inscriptions.'); return; }
     let changes: AdminChange[];
     if (editor.kind === 'news' || editor.kind === 'photo') {
       if (!editor.record) return; changes = [{ path: editor.record.path, content: null }];
@@ -310,7 +318,22 @@ function AdminWorkspace({ session, onSessionEnd }: { session: AdminSession; onSe
       if (editor.kind === 'event') data.events.splice(editor.index, 1); else data.featuredNews.splice(editor.index, 1);
       changes = [jsonChange(SETTINGS_PATH, validateSiteSettings(data))];
     }
-    setError(''); setDeleteRequest({ label: editor.value.title, changes, base: editor.base });
+    setError(''); setDeleteRequest({ label: editor.value.title, changes, base: editor.base, ...(editor.kind === 'event' ? { eventId: editor.value.id } : {}) });
+  }
+  async function removeConfirmedContent() {
+    if (!deleteRequest || saving || validatingDeletion || privateClub.busy) return;
+    const request = deleteRequest;
+    if (request.eventId) {
+      setValidatingDeletion(true); setError('');
+      try {
+        const fresh = await privateClub.readSnapshot();
+        if (!fresh) { setError('Le suivi privé n’a pas pu être vérifié. Aucun événement n’a été retiré.'); return; }
+        const key = 'public:' + request.eventId;
+        if (fresh.participation.registrations.some(item => item.eventKey === key)) { setError('Cet événement possède des inscriptions. Conservez-le pour garder leur suivi.'); return; }
+        if (fresh.participation.settings.some(item => item.eventKey === key && item.enabled)) { setError('Fermez d’abord les inscriptions de cet événement dans Sorties et inscriptions.'); return; }
+      } finally { setValidatingDeletion(false); }
+    }
+    await persist(request.changes, `Retirer le contenu : ${request.label}`, request.base);
   }
   async function addFiles(files: FileList | File[]) {
     setUploadError(''); setPreparingUpload(true); const added: UploadPhoto[] = [];
@@ -356,6 +379,7 @@ function AdminWorkspace({ session, onSessionEnd }: { session: AdminSession; onSe
     { id: 'news', label: 'Actualités', icon: Newspaper },
     { id: 'photos', label: 'Photos et albums', icon: Images },
     { id: 'agenda', label: 'Agenda', icon: CalendarDays },
+    { id: 'participations', label: 'Sorties et inscriptions', icon: Users },
     { id: 'club', label: 'Le club', icon: Building2 },
     { id: 'access', label: 'Accès et droits', icon: ShieldCheck },
   ] as const;
@@ -384,12 +408,13 @@ function AdminWorkspace({ session, onSessionEnd }: { session: AdminSession; onSe
       <header className="adm-topbar"><div className="adm-topbar-left"><button className="adm-icon-btn adm-mobile-toggle" aria-label="Ouvrir le menu" aria-expanded={mobileMenu} onClick={() => setMobileMenu(!mobileMenu)}><Menu size={22}/></button><span>Administration <b>/</b> <strong>{currentTitle}</strong></span></div><div className="adm-topbar-actions"><a className="adm-view-site" href={PUBLIC_SITE} target="_blank" rel="noopener noreferrer"><Eye size={17}/>Voir le site</a><button className="adm-account" title="Administrateur du club" onClick={() => navigate('settings')}><span>{sessionLogin.slice(0, 1).toUpperCase()}</span>{sessionLogin}</button><button className="adm-icon-btn adm-sign-out" aria-label="Se déconnecter de l’administration" title="Se déconnecter" disabled={saving || preparingUpload || accessBusy || privateClub.busy || privateClub.connecting} onClick={disconnect}><LogOut size={18}/></button></div></header>
       <main id="admin-content" className="adm-main">
         {notice && <div className="adm-notice" role="status"><Check size={19}/><span>{notice.text}{notice.url && <> <a href={notice.url} target="_blank" rel="noopener noreferrer">Voir l’enregistrement</a></>}</span><button className="adm-icon-btn" aria-label="Fermer le message" onClick={() => setNotice(null)}><X size={17}/></button></div>}
-        <div className="adm-heading"><div><p className="adm-eyebrow">LES HIPPOCAMPES DU ROBEC</p><h1>{currentTitle}</h1><p>{section === 'dashboard' ? 'Les nouvelles, les rendez-vous et les images qui font vivre le club.' : section === 'news' ? 'Partagez les sorties, les rencontres et les nouvelles du club.' : section === 'photos' ? 'Composez les albums de la page Photos & vidéos : images, films et souvenirs du club.' : section === 'agenda' ? 'Tous les rendez-vous de la saison, au même endroit.' : section === 'club' ? 'Les informations que les visiteurs retrouvent sur le site.' : section === 'members' ? 'Les membres, leurs diplômes et leurs dossiers. Réservé aux administrateurs.' : section === 'documents' ? 'Les formulaires à télécharger et les dossiers du club.' : section === 'access' ? 'Choisissez les responsables autorisés à intervenir.' : 'Votre accès à la publication et les réponses utiles.'}</p></div>{!!snapshot && primaryAction}</div>
-        {section === 'agenda' && <div className="adm-tabs" aria-label="Agenda à administrer">{([['public', 'Public'], ['cordir', 'Cordir'], ['training', 'Entraînement']] as const).map(([scope, label]) => <button key={scope} aria-pressed={agendaScope === scope} disabled={saving || privateClub.busy} onClick={() => setAgendaScope(scope)}>{scope !== 'public' && <LockKeyhole size={15}/>} {label}</button>)}</div>}
+        <div className="adm-heading"><div><p className="adm-eyebrow">LES HIPPOCAMPES DU ROBEC</p><h1>{currentTitle}</h1><p>{section === 'dashboard' ? 'Les nouvelles, les rendez-vous et les images qui font vivre le club.' : section === 'news' ? 'Partagez les sorties, les rencontres et les nouvelles du club.' : section === 'photos' ? 'Composez les albums de la page Photos & vidéos : images, films et souvenirs du club.' : section === 'agenda' ? 'Tous les rendez-vous de la saison, au même endroit.' : section === 'club' ? 'Les informations que les visiteurs retrouvent sur le site.' : section === 'members' ? 'Les membres, leurs diplômes et leurs dossiers. Réservé aux administrateurs.' : section === 'participations' ? 'Les participants, les acomptes et les soldes. Un suivi réservé aux administrateurs.' : section === 'documents' ? 'Les formulaires à télécharger et les dossiers du club.' : section === 'access' ? 'Choisissez les responsables autorisés à intervenir.' : 'Votre accès à la publication et les réponses utiles.'}</p></div>{!!snapshot && primaryAction}</div>
+        {section === 'agenda' && <div className="adm-tabs" aria-label="Agenda à administrer">{([['public', 'Public'], ['members', 'Membres'], ['cordir', 'CODIR'], ['training', 'Entraînement']] as const).map(([scope, label]) => <button key={scope} aria-pressed={agendaScope === scope} disabled={saving || privateClub.busy} onClick={() => setAgendaScope(scope)}>{scope !== 'public' && <LockKeyhole size={15}/>} {label}</button>)}</div>}
         {section === 'agenda' && agendaScope !== 'public' && <PrivateAgendaPanel key={agendaScope} audience={agendaScope}/>}
+        {section === 'participations' && <OutingAdminPanel events={snapshot?.settings.events || []} onOpenAgenda={() => navigate('agenda')}/>}
         {section === 'members' && <PrivateMembersPanel season={snapshot?.settings.season.name || '2026–2027'}/>}
         {section === 'access' && <AccessPanel members={privateClub.snapshot?.members.filter(member => !member.archived) || []} onBusyChange={setAccessBusy}/>}
-        {section !== 'members' && section !== 'access' && !(section === 'agenda' && agendaScope !== 'public') && (snapshot && <>
+        {section !== 'members' && section !== 'participations' && section !== 'access' && !(section === 'agenda' && agendaScope !== 'public') && (snapshot && <>
           {section === 'dashboard' && <>
             <div className="adm-quick-actions"><button onClick={() => openEditor({ kind: 'news', value: newNews() })}><span><FilePenLine size={22}/></span><div><strong>Écrire une actualité</strong><small>Un récit, une annonce, une sortie</small></div><Plus size={18}/></button><button onClick={() => { setUploadOpen(true); setUploadError(''); }}><span><ImagePlus size={22}/></span><div><strong>Ajouter des photos</strong><small>Pour le site et les albums</small></div><Plus size={18}/></button><button onClick={() => openEditor({ kind: 'event', value: emptyEvent(snapshot.settings) })}><span><CalendarDays size={22}/></span><div><strong>Créer un événement</strong><small>Une date à partager au club</small></div><Plus size={18}/></button></div>
             <div className="adm-stats"><button onClick={() => navigate('news')}><Newspaper size={21}/><strong>{snapshot.news.length + snapshot.settings.featuredNews.length}</strong><span>actualités et récits à la une</span></button><button onClick={() => navigate('agenda')}><CalendarDays size={21}/><strong>{upcoming.length}</strong><span>rendez-vous à venir</span></button><button onClick={() => navigate('photos')}><Images size={21}/><strong>{snapshot.media.length}</strong><span>images dans la bibliothèque</span></button></div>
@@ -440,6 +465,6 @@ function AdminWorkspace({ session, onSessionEnd }: { session: AdminSession; onSe
     {previewMedia && snapshot && <Dialog title={mediaTitle(previewMedia, snapshot)} onClose={() => setPreviewMedia(null)} footer={<><button className="adm-btn adm-btn-subtle" onClick={() => openEditor({ kind: 'news', value: newNews(previewMedia.path) })}><FilePenLine size={17}/>Utiliser dans une actualité</button><button className="adm-btn" onClick={() => openEditor({ kind: 'photo', value: { ...newPhoto(previewMedia.path), album: selectedAlbum, title: mediaTitle(previewMedia, snapshot), alt: mediaTitle(previewMedia, snapshot) } })}><Plus size={17}/>Ajouter à un album</button></>}><MediaImage className="adm-media-preview" path={previewMedia.path} alt={mediaTitle(previewMedia, snapshot)}/><p className="adm-form-note">Cette image est déjà disponible sur le site. Vous pouvez la réutiliser dans une actualité ou l’ajouter à un album.</p></Dialog>}
     {pickerOpen && editor && snapshot && <Dialog title="Choisir une photo" onClose={() => setPickerOpen(false)}><label className="adm-search"><Search size={18}/><input aria-label="Rechercher dans la photothèque" value={pickerQuery} onChange={event => setPickerQuery(event.target.value)} placeholder="Rechercher une photo"/></label><div className="adm-picker-grid">{snapshot.media.filter(asset => mediaTitle(asset, snapshot).toLocaleLowerCase('fr').includes(pickerQuery.toLocaleLowerCase('fr'))).map(asset => <button key={asset.path} type="button" onClick={() => { if (editor.kind === 'news') setEditor({ ...editor, value: { ...editor.value, image: asset.path } }); if (editor.kind === 'photo') setEditor({ ...editor, value: { ...editor.value, image: asset.path } }); setPickerOpen(false); }}><MediaImage path={asset.path}/><span>{mediaTitle(asset, snapshot)}</span></button>)}</div></Dialog>}
     {uploadOpen && <Dialog title="Ajouter des photos" onClose={closeUploads} busy={saving || preparingUpload} footer={<><span className="adm-save-state">{uploads.length ? `${uploads.length} photo${uploads.length > 1 ? 's' : ''} à importer` : 'JPG, PNG, WebP ou GIF · 5 Mo par photo'}</span><div><button className="adm-btn adm-btn-subtle" disabled={saving || preparingUpload} onClick={closeUploads}>Annuler</button><button className="adm-btn" form="admin-upload" type="submit" disabled={!uploads.length || saving || preparingUpload}>{saving ? <LoaderCircle className="adm-spin" size={18}/> : <Upload size={18}/>}Publier les photos</button></div></>}><form id="admin-upload" onSubmit={publishUploads}><fieldset className="adm-fieldset" disabled={saving || preparingUpload}><div className="adm-grid-two"><label className="adm-field">Nom de l’album<input value={uploadAlbum} onChange={event => setUploadAlbum(event.target.value)} placeholder="Ex. Sortie en mer — juin 2027" required maxLength={1000}/></label><label className="adm-field">Date de la sortie<input type="date" value={uploadDate} onChange={event => setUploadDate(event.target.value)}/></label></div><label className="adm-drop-zone" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); if (!saving && !preparingUpload) void addFiles(event.dataTransfer.files); }}><Upload size={28}/><strong>{preparingUpload ? 'Préparation des images…' : 'Choisir des photos ou les déposer ici'}</strong><span>Jusqu’à 20 photos et 20 Mo par envoi.</span><input type="file" aria-label="Choisir les photos à importer" accept="image/jpeg,image/png,image/webp,image/gif" multiple onChange={event => { if (event.target.files) void addFiles(event.target.files); event.target.value = ''; }}/></label>{uploadError && <div className="adm-error" role="alert">{uploadError}</div>}<div className="adm-upload-list">{uploads.map(item => <div className="adm-upload-row" key={item.id}><img src={item.preview} alt="Aperçu de la photo à importer"/><div><label className="adm-field">Titre<input required value={item.title} onChange={event => setUploads(uploads.map(photo => photo.id === item.id ? { ...photo, title: event.target.value } : photo))}/></label><label className="adm-field">Description de l’image<input required value={item.alt} onChange={event => setUploads(uploads.map(photo => photo.id === item.id ? { ...photo, alt: event.target.value } : photo))}/></label></div><button type="button" className="adm-icon-btn" aria-label={`Retirer ${item.title}`} onClick={() => { URL.revokeObjectURL(item.preview); setUploads(uploads.filter(photo => photo.id !== item.id)); }}><X size={18}/></button></div>)}</div><p className="adm-form-note">Les photos et leurs légendes seront enregistrées ensemble. Elles apparaîtront dans les albums après la publication du site.</p></fieldset></form></Dialog>}
-    {deleteRequest && <Dialog title="Retirer ce contenu du site ?" compact onClose={() => !saving && setDeleteRequest(null)} busy={saving} footer={<><button className="adm-btn adm-btn-subtle" disabled={saving} onClick={() => setDeleteRequest(null)}>Annuler</button><button className="adm-btn adm-btn-danger" disabled={saving} onClick={() => void persist(deleteRequest.changes, `Retirer le contenu : ${deleteRequest.label}`, deleteRequest.base)}>{saving ? <LoaderCircle className="adm-spin" size={17}/> : <Trash2 size={17}/>}Retirer du site</button></>}><p><strong>{deleteRequest.label}</strong></p><p>Le contenu sera retiré à la prochaine publication. L’historique GitHub conserve les versions précédentes. Les fichiers image restent dans la bibliothèque.</p>{error && <div className="adm-error" role="alert">{error}</div>}</Dialog>}
+    {deleteRequest && <Dialog title="Retirer ce contenu du site ?" compact onClose={() => !saving && !validatingDeletion && setDeleteRequest(null)} busy={saving || validatingDeletion} footer={<><button className="adm-btn adm-btn-subtle" disabled={saving || validatingDeletion} onClick={() => setDeleteRequest(null)}>Annuler</button><button className="adm-btn adm-btn-danger" disabled={saving || validatingDeletion} onClick={() => void removeConfirmedContent()}>{saving || validatingDeletion ? <LoaderCircle className="adm-spin" size={17}/> : <Trash2 size={17}/>}Retirer du site</button></>}><p><strong>{deleteRequest.label}</strong></p><p>Le contenu sera retiré à la prochaine publication. L’historique GitHub conserve les versions précédentes. Les fichiers image restent dans la bibliothèque.</p>{error && <div className="adm-error" role="alert">{error}</div>}</Dialog>}
   </div>;
 }
