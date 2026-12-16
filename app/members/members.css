@@ -23,6 +23,10 @@
 .member-access-intro>p:not(.member-eyebrow){margin:14px 0 0;color:#b5cbc7;font-size:14px;line-height:1.8}
 .member-contact-link{display:inline-flex;align-items:center;gap:7px;margin-top:20px;color:#dedcb2;font-size:13px;font-weight:650;text-decoration:none}
 .member-contact-link:hover{text-decoration:underline;text-underline-offset:4px}
+.member-text-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;justify-self:start;padding:5px 0;border:0;background:transparent;color:#dedcb2;font:inherit;font-size:13px;font-weight:650;line-height:1.6;text-align:left;cursor:pointer}
+.member-text-button:hover{text-decoration:underline;text-underline-offset:4px}
+.member-text-button:disabled{opacity:.55;cursor:not-allowed}
+.member-forgot-password{margin-top:-8px}
 .member-sign-in-form{display:grid;align-content:center;gap:17px;min-width:0}
 .member-sign-in-form>label{display:grid;gap:8px;color:#d6e4dd;font-size:13px;font-weight:650}
 .member-sign-in-form input{width:100%;min-height:45px;padding:10px 12px;border:1px solid #466a66;border-radius:7px;background:#08282f;color:#f0f7f0;font:inherit;font-size:16px;font-weight:400;line-height:1.5;color-scheme:dark}
@@ -58,6 +62,26 @@
 .outing-registration .member-access-icon{width:39px;height:39px;margin-bottom:13px}
 .outing-registration .member-access-icon svg{width:21px}
 .member-loading{display:flex;align-items:center;gap:10px;color:#c4d9ce;font-size:14px}
+.member-account-page{display:flex;flex-direction:column}
+.member-account-header{padding:21px 0;border-bottom:1px solid #345b54;background:#07292fef}
+.member-account-header>.member-container{display:flex;align-items:center;justify-content:space-between;gap:22px}
+.member-account-brand{display:flex;align-items:center;gap:12px;color:#eef3e8;text-decoration:none}
+.member-account-brand img{width:56px;height:56px;border-radius:50%;object-fit:cover}
+.member-account-brand>span{font-size:18px;font-weight:750;line-height:1.35;letter-spacing:-.03em}
+.member-account-brand small{display:block;color:#a8c8c0;font-size:10px;letter-spacing:.28em;line-height:1.9}
+.member-account-main{display:grid;align-content:center;flex:1;padding-top:62px;padding-bottom:72px;min-height:60dvh}
+.member-account-card{width:min(100%,650px);margin:0 auto;padding:38px;border:1px solid #42675e;border-radius:15px;background:#0b3038f5;box-shadow:0 20px 60px #00191d35}
+.member-account-card h1{margin:0;color:#f0f3e7;font-size:clamp(29px,4vw,39px);font-weight:600;line-height:1.2;letter-spacing:-.035em}
+.member-account-description{margin:18px 0 0;color:#b8cec5;font-size:15px;line-height:1.8}
+.member-account-card>.member-error,.member-account-card>.member-status-message{margin-top:23px}
+.member-account-actions{display:flex;flex-wrap:wrap;align-items:center;gap:16px;margin-top:27px}
+.member-account-actions>.member-form-note{flex-basis:100%}
+.member-account-actions>.member-contact-link{margin:0}
+.member-password-form{margin-top:26px}
+.member-account-email{display:flex;align-items:flex-start;gap:9px;margin:0;padding:13px 15px;border:1px solid #44675e;border-radius:8px;background:#173d3a;color:#d4e5cf;font-size:14px;line-height:1.5}
+.member-account-email svg{flex-shrink:0;margin-top:2px}
+.member-account-email span{min-width:0;overflow-wrap:anywhere}
+.member-access-icon.is-complete{background:#1b4840;border-color:#629a7e;color:#d5ebca}
 .member-confirmation{margin-top:15px;padding:16px;border:1px solid #8a7261;border-radius:8px;background:#3a3530}
 .member-confirmation>p{margin:0;color:#e7d8c6}
 .member-spin{animation:member-spin .8s linear infinite}
@@ -65,4 +89,5 @@
 .member-page :is(a,button,input):focus-visible,.member-access-panel :is(a,button,input):focus-visible,.outing-registration :is(a,button,input):focus-visible{outline:3px solid #d5dca8;outline-offset:3px}
 @media(max-width:800px){.member-main{padding-top:38px}.member-intro{align-items:flex-start;flex-direction:column;gap:20px}.member-access-panel{grid-template-columns:1fr;gap:27px}.member-access-panel.is-compact{grid-template-columns:1fr}.member-registration-row{flex-direction:column;gap:17px}.member-section-heading{align-items:flex-start;gap:15px}.member-section-heading .member-button{flex-shrink:0}}
 @media(max-width:540px){.member-container{width:calc(100% - 32px)}.member-main{padding:30px 0 50px}.member-access-panel,.member-access-panel.is-compact{padding:23px 20px;border-radius:11px}.member-access-intro h2{font-size:23px}.member-intro p:not(.member-eyebrow){font-size:14px;line-height:1.75}.member-card{padding:21px}.member-section-heading{flex-direction:column}.member-section-heading h2{font-size:23px}.member-agendas .member-button{flex:1}.member-registration-row .member-button{width:100%}.outing-registration{padding:18px}.outing-registration .member-inline-actions>.member-button{width:100%}.outing-registration .member-access-panel{padding:17px}.member-financial-summary{gap:12px 20px}}
+@media(max-width:540px){.member-account-header{padding:17px 0}.member-account-header>.member-container{align-items:flex-start;flex-direction:column;gap:14px}.member-account-brand img{width:47px;height:47px}.member-account-brand>span{font-size:16px}.member-account-main{padding-top:30px;padding-bottom:42px}.member-account-card{padding:27px 22px}.member-account-actions>.member-button{width:100%}}
 @media(prefers-reduced-motion:reduce){.member-spin{animation:none}}
