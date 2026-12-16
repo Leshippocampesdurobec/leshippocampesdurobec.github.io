@@ -1,146 +1,260 @@
-# Agendas Public, Cordir et Entraînement
+# Espace membre, agendas et inscriptions
 
-## État de cette version
+## État réel de cette version
 
-Le site propose trois vues et l’administration permet de préparer leurs contenus.
-L’agenda **Public** fonctionne sur GitHub Pages comme auparavant. Les 45 entrées
-existantes (43 événements datés et 2 créneaux habituels) restent publiques : aucun
-événement n’a été reclassé automatiquement à partir de son titre.
+La publication GitHub Pages fournit les écrans de l’espace membre, les quatre
+vues d’agenda et la préparation des inscriptions. L’agenda **Public** fonctionne
+comme auparavant. Les 45 entrées existantes, dont 43 événements datés et deux
+créneaux habituels, restent publiques : aucun titre n’a servi à reclasser un
+événement automatiquement.
 
-Les deux agendas privés sont verrouillés tant que le service de connexion par
-adresse e-mail n’est pas activé. La configuration livrée porte `enabled: false`.
-Ce réglage est volontaire : la présence d’un formulaire ou d’un filtre ne suffit
-pas à protéger des informations privées.
+**Le service membre n’est pas déployé.** La configuration réelle
+`github-pages/member-calendar.config.json` conserve **`enabled: false`**. Les
+agendas privés et les inscriptions par e-mail ne sont donc pas opérationnels.
+Le site affiche leur état d’activation au lieu de simuler une connexion ou une
+inscription réussie.
 
-Le code de connexion et du service est prêt pour un projet Supabase appartenant
-au club. Aucun projet, compte membre, invitation ou accès par e-mail n’est créé
-par cette mise à jour. Le service n’a pas encore été déployé ni vérifié avec un
-compte réel.
+Le code est préparé pour un projet Supabase appartenant au club. Aucun compte
+réel, aucune invitation et aucun envoi SMTP ne sont créés par la publication du
+site. Les parcours d’invitation, de confirmation, de choix de mot de passe et de
+récupération doivent encore être configurés ou complétés puis testés avant
+l’ouverture. Les contrôles locaux sur des données fictives ne remplacent pas
+ces vérifications.
 
-## Qui peut voir quoi ?
+## Trois profils, quatre audiences d’agenda
 
-| Espace | Autorisation requise |
+| Profil | Identité et périmètre |
 | --- | --- |
-| Public | Aucune connexion |
-| Cordir | Compte e-mail vérifié, lié à une fiche active, autorisation Cordir explicite |
-| Entraînement | Compte e-mail vérifié, lié à une fiche active, au moins un diplôme affecté ouvrant cet accès |
-| Administration du site | Compte GitHub désigné comme administrateur sur les deux dépôts par le propriétaire |
+| Public | Sans compte : pages et événements publics. |
+| Membre | Compte par e-mail vérifié, lié à une fiche active et non archivée : espace personnel, événements autorisés et gestion de sa propre participation. |
+| Administrateur | Compte GitHub autorisé en écriture sur les deux dépôts : contenus publics, adhérents, documents, inscriptions et versements. |
 
-Un diplôme, une fonction d’encadrant ou l’accès Cordir ne donne **aucun droit
-administrateur**. La connexion e-mail préparée ici sert uniquement à consulter
-les agendas privés. L’administration conserve sa connexion GitHub et ses
-contrôles d’autorisation existants.
+La connexion e-mail n’ouvre jamais `/admin/`. Un diplôme, une fonction
+associative ou une autorisation CODIR ne donne aucun droit administrateur.
+L’administration conserve sa connexion GitHub ; les personnes désignées peuvent
+également modifier le code du site et doivent être choisies en conséquence.
 
-Les administrateurs GitHub doivent être autorisés à écrire sur les deux dépôts
-du club. Ce sont des personnes de confiance : elles peuvent également modifier
-le code du site. Le
-propriétaire les désigne et les retire dans **Accès et droits**. La fonction
-associative renseignée dans une fiche adhérent n’est pas une autorisation GitHub.
+| Audience d’agenda | Consultation |
+| --- | --- |
+| Public | Tous les visiteurs, sans connexion. |
+| Membres | Tout compte membre vérifié, lié, activé et non archivé. |
+| CODIR | Même accès membre, avec autorisation CODIR explicite. |
+| Entraînement | Même accès membre, avec au moins un diplôme affecté ouvrant cet accès. |
 
-## Où sont conservés les éléments ?
+CODIR et Entraînement sont des permissions supplémentaires du profil Membre.
+Elles sont indépendantes : l’une n’attribue pas automatiquement l’autre. Les
+identifiants techniques `cordir` et `calendarCordir` restent compatibles avec les
+registres existants ; le libellé visible est **CODIR**.
 
-- Le calendrier public reste dans `github-pages/content/site-settings.json`.
-- Les événements privés sont dans `club/agenda-events.json`, dans le dépôt
-  **privé** `Leshippocampesdurobec/Hippocampes-prive`.
-- Les liens de comptes et les droits Cordir sont dans les fiches privées.
-- Le droit Entraînement résulte du catalogue privé des diplômes et de leurs
-  affectations. Aucun diplôme n’est déduit d’un niveau ancien ou d’une formation.
-- Supabase Auth vérifie l’identité. Le service ne copie pas les dossiers adhérents
-  dans une base de données Supabase et ne renvoie ni leur liste ni leurs pièces.
+## Navigation, sorties et participation personnelle
 
-L’identifiant utilisateur Supabase (UUID) relie un compte à une seule fiche.
-Le rapprochement n’utilise pas une simple adresse saisie dans un formulaire.
-Une fiche archivée, désactivée ou non liée n’ouvre aucun agenda privé.
+La page **Espace membre**, à `/membres/`, regroupe la connexion et les inscriptions
+de la personne connectée. La session reste en mémoire pendant la navigation
+interne dans l’onglet ; un rechargement ou une déconnexion l’efface. Aucun jeton,
+registre de participants ou résultat d’inscription n’est stocké dans
+`localStorage` ou `sessionStorage`.
 
-## Préparer les droits dans l’administration
+Dans **Activités → Explorer & partager**, les sorties publiques et les sorties
+privées de l’audience Membres sont sélectionnées dans les mêmes agendas :
+activité `sortie`, date renseignée, événement en cours ou à venir. Les liens vers
+`/agenda/?scope=members&event=…&month=…` ouvrent les mêmes identifiants ; il n’y a
+pas de copie de planning à synchroniser. La fiche du calendrier propose aussi
+la participation aux autres événements datés non fériés lorsque le club en
+ouvre les inscriptions.
 
-Dans **Adhérents**, ouvrir la fiche concernée et renseigner l’identifiant du
-compte vérifié. Activer son accès aux agendas, puis cocher Cordir si nécessaire.
-Ces opérations préparent des droits : elles ne créent pas un compte et
-n’envoient aucun mail.
+Après activation, le membre peut consulter les conditions, confirmer sa propre
+inscription et annuler sa participation tant que l’événement reste accessible
+et en cours ou à venir. Il retrouve son statut, les tarifs acceptés, les montants
+reçus enregistrés par le club et le solde de son inscription. Il ne voit ni la
+liste des autres participants, ni leurs coordonnées, ni leurs paiements.
 
-Dans **Diplômes**, créer les diplômes réels du club. Pour un diplôme donnant
-accès aux entraîneurs, cocher **Permet l’accès à l’agenda Entraînement**, puis
-l’affecter aux adhérents concernés. Plusieurs diplômes peuvent être affectés à
-une même personne. Le retrait du dernier diplôme ouvrant ce droit le retire.
+## Conservation des données
 
-Dans **Agenda**, choisir Public, Cordir ou Entraînement avant de créer un
-événement. Les deux derniers sont enregistrés exclusivement dans le dépôt privé.
-Ils ne sont jamais ajoutés au flux public ni à l’export ICS public.
+| Élément | Emplacement |
+| --- | --- |
+| Événements publics | `github-pages/content/site-settings.json`, dépôt public. |
+| Événements Membres, CODIR et Entraînement | `club/agenda-events.json`, dépôt privé. |
+| Fiches, liens de comptes, diplômes et droits | Registres du dépôt privé `Leshippocampesdurobec/Hippocampes-prive`. |
+| Conditions, cycles d’inscription et mouvements financiers | `club/participation.json`, même dépôt privé. |
+| Identité de connexion | Supabase Auth ; aucun dossier adhérent ni registre de participation n’est copié dans une base applicative Supabase. |
+
+L’UUID fourni par Supabase Auth relie le compte à une seule fiche privée. Une
+adresse saisie dans un formulaire, un rôle descriptif ou les métadonnées libres
+d’un compte ne suffisent pas à obtenir des droits. Le serveur vérifie l’identité
+et l’adresse confirmée, puis relit la fiche et ses autorisations sur GitHub.
+Une fiche absente, archivée, désactivée ou non liée n’ouvre pas l’espace membre.
+
+Le navigateur d’un membre ne reçoit que les événements autorisés et son propre
+suivi. Il n’obtient aucun accès GitHub au dépôt privé. Les documents nominatifs
+restent réservés à l’administration ; l’association d’un compte membre ne leur
+crée pas de partage automatique.
+
+## Préparer les droits et les conditions
+
+Dans **Adhérents → Compte membre et autorisations**, renseigner l’UUID du compte
+vérifié, puis cocher **Activer l’espace membre, les sorties et les inscriptions**.
+Cocher CODIR uniquement pour les membres concernés. Ces réglages ne créent pas
+le compte et n’envoient aucun mail.
+
+Dans **Diplômes**, créer les diplômes réels, cocher ceux qui permettent l’accès
+à l’agenda Entraînement et les affecter aux bonnes fiches. Plusieurs diplômes
+peuvent être affectés. Retirer le dernier diplôme ouvrant cet accès retire le
+droit Entraînement ; aucune habilitation n’est déduite d’un ancien code importé.
+
+Dans **Agenda**, choisir Public, Membres, CODIR ou Entraînement avant de créer le
+rendez-vous. Les trois dernières audiences ne sont jamais ajoutées au flux
+public ni à l’export ICS public.
+
+Dans **Sorties et inscriptions**, sélectionner un événement daté non férié et
+renseigner ses conditions. Le **tarif total** et l’**acompte** sont obligatoires
+avant l’ouverture. `0` signifie gratuit ou sans acompte ; un champ vide signifie
+encore inconnu et ne permet pas l’ouverture. L’acompte ne peut pas dépasser le
+tarif total. Les conditions peuvent être préparées à l’avance, mais elles ne
+rendent pas le service e-mail actif.
+
+Les montants acceptés sont conservés dans le cycle d’inscription. Un changement
+de tarif concerne les nouvelles inscriptions. Une annulation conserve le cycle
+et ses versements ; une réinscription crée un nouveau cycle, sans report
+automatique des anciens paiements. Le détail du suivi administratif figure dans
+[ADMINISTRATION.md](ADMINISTRATION.md).
+
+## Fonctionnement du service
+
+La fonction `member-agenda` vérifie le jeton auprès de Supabase Auth à chaque
+requête. Elle relit ensuite les registres et permissions nécessaires sur GitHub,
+avec des réponses privées sans cache. La liste des adhérents n’est pas envoyée
+au navigateur du membre.
+
+| Requête | Résultat ou action autorisée |
+| --- | --- |
+| `GET /session` | Autorisations du compte membre vérifié et nom d’affichage personnel. |
+| `GET /events?scope=…` | Événements de l’audience demandée et autorisée. |
+| `GET /export?scope=…` | Export ICS privé après nouvelle vérification des droits. |
+| `GET /participation?eventKey=…` | Conditions et situation personnelle pour cet événement. |
+| `GET /my-participations` | Inscriptions de la seule personne connectée. |
+| `POST /register` | Inscription personnelle avec `eventKey`, `requestId` et `expectedTerms`. |
+| `POST /cancel` | Annulation de sa propre inscription, identifiée par événement, inscription et cycle, avec `requestId`. |
+
+`expectedTerms` contient le tarif total et l’acompte montrés au membre. Si ces
+montants ont changé, le serveur refuse la demande et impose une relecture avant
+une nouvelle confirmation. Les identifiants de demande permettent de reconnaître
+une nouvelle tentative de la même opération après une réponse perdue.
+
+Il n’existe **aucun endpoint membre pour enregistrer un paiement**, modifier un
+tarif ou agir pour un autre adhérent. Les versements reçus sont saisis par les
+administrateurs GitHub. Une correction ajoute une contre-écriture et conserve
+l’original ; elle n’initie ni prélèvement ni remboursement bancaire.
+
+Les écritures du service ciblent uniquement `club/participation.json`. Elles
+créent un commit à partir de la version privée vérifiée et mettent à jour la
+branche sans forçage : une modification concurrente ne doit pas être écrasée.
+Ce contrôle Git de comparaison puis mise à jour (**CAS**) protège le dépôt privé.
+**Il ne constitue pas une transaction atomique entre les dépôts public et privé.**
+Un événement public peut évoluer séparément ; conserver les événements qui ont
+un historique et fermer leurs inscriptions plutôt que les retirer.
 
 ## Activer le service du club
 
-Cette étape requiert un projet Supabase distinct, administré par le club, et
-l’intervention de son propriétaire pour les identifiants et les autorisations.
-Les secrets ne doivent jamais être ajoutés au dépôt public, à une conversation,
-à une capture ou à un e-mail.
+L’ouverture nécessite un projet Supabase administré par le club. Les étapes
+suivantes restent à réaliser et à vérifier ; elles ne sont pas exécutées par la
+publication GitHub Pages.
 
-1. Créer ou choisir le projet Supabase du club. Configurer l’authentification par
-   adresse e-mail et mot de passe, avec vérification de l’adresse. Désactiver les
-   inscriptions libres si seuls des comptes invités sont souhaités.
-2. Configurer un expéditeur et un **SMTP adapté à la production** pour les
-   invitations, confirmations et réinitialisations. Le service mail de test par
-   défaut de Supabase a des restrictions et ne constitue pas un envoi prêt pour
-   les adhérents. Vérifier également les URL autorisées de retour et les pages
-   nécessaires à l’activation ou à la récupération du compte ; ces parcours
-   complets ne sont pas fournis par cette seule fonction de lecture.
-3. Créer un jeton GitHub de service limité au dépôt **Hippocampes-prive**, avec
-   **Contents: Read-only** et les métadonnées nécessaires. Il ne doit pas pouvoir
-   modifier le dépôt. Conserver ce jeton uniquement dans les secrets Supabase.
-4. Renseigner les variables du service : `CLUB_GITHUB_READ_TOKEN` pour ce jeton,
-   `CALENDAR_SUPABASE_PUBLIC_KEY` pour la clé publique du projet.
-   `SUPABASE_URL` est fourni par l’environnement Supabase.
-5. Déployer la fonction `member-agenda` depuis ce dépôt avec l’outil officiel
-   Supabase. Conserver la vérification des JWT indiquée dans
-   `supabase/config.toml` et vérifier la compatibilité du projet et de ses clés.
-   Le service vérifie aussi le jeton auprès de `/auth/v1/user` à chaque requête.
-6. Créer les comptes e-mail réels par le parcours d’invitation choisi, puis
-   vérifier l’adresse et l’identifiant UUID avant de les associer aux fiches.
-   Ne pas envoyer de mot de passe commun ni le jeton GitHub aux membres.
-7. Vérifier les cas d’accès ci-dessous avec des comptes de test dédiés.
-8. Seulement après ces vérifications, renseigner l’URL du projet et sa **clé
-   publique** dans `github-pages/member-calendar.config.json`, passer `enabled`
-   à `true` puis publier sur GitHub Pages.
+1. Créer ou choisir le projet du club. Configurer l’authentification par e-mail
+   et mot de passe, avec adresse confirmée. Choisir le mode de création des
+   comptes et désactiver les inscriptions libres si seuls des invités sont admis.
+2. Configurer l’expéditeur, le SMTP, les URL de retour autorisées et les parcours
+   complets d’invitation, de confirmation, de choix de mot de passe et de
+   récupération. Les écrans livrés proposent la connexion d’un compte déjà actif ;
+   ils ne suffisent pas à valider ces autres parcours. Tester la réception et
+   l’usage réels des liens avant d’inviter les adhérents.
+3. Créer un jeton GitHub de lecture limité à **Hippocampes-prive**, avec
+   **Contents: Read-only** et les métadonnées nécessaires. Créer séparément un
+   jeton de service d’écriture limité au **même dépôt privé**, avec
+   **Contents: Read and write**. Aucun des deux ne doit permettre de modifier le
+   dépôt public ni gérer les invitations GitHub. Ne pas réutiliser le jeton
+   personnel d’un administrateur du site.
+4. Conserver les jetons uniquement dans les secrets du projet serveur, puis
+   renseigner les variables décrites ci-dessous. Le droit GitHub d’écriture
+   couvre le dépôt privé ; la limitation au fichier de participation est imposée
+   par le code du service, pas par une permission GitHub limitée à ce fichier.
+5. Déployer la fonction `member-agenda` avec l’outil officiel Supabase et la
+   configuration de `supabase/config.toml`. Vérifier le traitement des JWT, la
+   compatibilité des clés et l’origine autorisée du site. Le contrôle auprès de
+   `/auth/v1/user` dans le service reste nécessaire à chaque requête.
+6. Créer les comptes réels par le parcours retenu. Vérifier l’adresse et l’UUID
+   avant d’associer chaque compte à la bonne fiche, puis préparer ses droits.
+   Les membres ne reçoivent jamais les jetons GitHub du service.
+7. Effectuer les essais d’accès, d’inscription, de concurrence et de récupération
+   décrits ci-dessous sur le service déployé.
+8. Seulement après validation de ces essais, renseigner l’URL Supabase et sa
+   **clé publique** dans `github-pages/member-calendar.config.json`, passer
+   `enabled` à `true` puis publier sur GitHub Pages.
 
-La configuration publique refuse les champs supplémentaires et les clés
-secrètes. Elle n’accepte qu’une clé publiable ou une ancienne clé `anon`, jamais
-une clé `service_role`. Le dossier `supabase/` ne fait pas partie du site publié.
+| Variable serveur | Usage |
+| --- | --- |
+| `SUPABASE_URL` | URL du projet, fournie par l’environnement Supabase. |
+| `CALENDAR_SUPABASE_PUBLIC_KEY` | Clé publiable du même projet pour la vérification Auth. |
+| `CLUB_GITHUB_READ_TOKEN` | Secret de lecture des registres privés. |
+| `CLUB_GITHUB_WRITE_TOKEN` | Secret distinct permettant les inscriptions et annulations dans le dépôt privé. |
+
+La configuration publique n’accepte que l’URL du projet, la clé publiable ou
+l’ancienne clé `anon`, et l’état d’activation prévu. Elle refuse les clés
+`service_role` et les champs secrets supplémentaires. Aucun jeton GitHub, mot de
+passe ou secret Supabase ne doit entrer dans Pages. Le dossier `supabase/` ne
+fait pas partie des fichiers du site publié.
 
 ## Vérifications avant l’ouverture aux membres
 
-Les tests locaux utilisent exclusivement des données fictives. Ils vérifient
-les refus sans connexion, l’adresse non vérifiée, une fiche absente ou archivée,
-les deux droits indépendants, les changements de diplôme et les exports privés.
-Ils ne remplacent pas un essai du service effectivement déployé.
+Les tests locaux utilisent des comptes et registres fictifs. Sur le projet réel,
+vérifier notamment :
 
-Sur le projet réel, vérifier :
+- un visiteur anonyme ne reçoit aucun événement ou registre privé ;
+- le compte membre de base voit Public et Membres, sans CODIR ni Entraînement ;
+- l’autorisation CODIR et les diplômes ouvrent uniquement les audiences prévues ;
+- le retrait des droits, l’archivage ou la désactivation sont appliqués à la
+  prochaine requête et avant un export ;
+- chaque compte ne peut lire, inscrire ou annuler que sa propre participation ;
+- un tarif inconnu bloque l’ouverture ; un tarif modifié impose une nouvelle
+  confirmation des montants affichés ;
+- l’inscription, l’annulation, la réinscription et la répétition d’une demande
+  après une réponse perdue conservent un historique cohérent, sans doublon ;
+- deux écritures concurrentes ne remplacent pas silencieusement le registre ;
+- les versements et corrections administratifs restent privés, et leur lecture
+  par un membre se limite à son propre suivi ;
+- la déconnexion efface les données privées et les jetons de l’onglet ;
+- le compte e-mail ne donne aucun accès à `/admin/` ;
+- les invitations, confirmations et récupérations arrivent et fonctionnent pour
+  les comptes réellement utilisés.
 
-- un visiteur et un membre sans droit ne reçoivent aucun événement privé ;
-- le compte Cordir voit uniquement Cordir ;
-- le compte entraîneur voit Entraînement grâce à son diplôme ;
-- le retrait du diplôme ou de Cordir prend effet à la prochaine requête ;
-- l’archivage ou la désactivation bloque les deux agendas ;
-- la déconnexion efface les événements et les jetons de l’onglet ;
-- le formulaire de connexion e-mail ne donne pas accès à `/admin/` ;
-- les invitations et les parcours de récupération arrivent à la bonne adresse.
+L’interface vérifie les accès au retour sur l’onglet, à l’action de l’utilisateur
+et périodiquement, avec un intervalle d’au moins 120 secondes lorsque l’onglet
+est visible. Les actions et les exports déclenchent une vérification serveur.
+Un fichier ICS déjà téléchargé ou une copie déjà faite ne peut pas être retiré
+de l’appareil de son destinataire.
 
-Le serveur relit les droits à chaque requête et avant un export. L’interface
-rafraîchit les accès au retour sur l’onglet et périodiquement. Comme pour tout
-export, un fichier ICS déjà téléchargé ou une copie déjà faite ne peut pas être
-retiré de l’appareil de son destinataire.
+## Maintenance et limites
 
-## Maintenance
+Cette architecture vise un **petit club à faible volume**. Chaque opération peut
+nécessiter plusieurs lectures GitHub et une écriture ajoute un commit. Suivre
+les quotas, les erreurs, les conflits et la taille du registre ; ne pas augmenter
+la fréquence de rafraîchissement pour contourner une attente. Le registre de
+participation possède aussi des limites de taille et de nombre d’entrées dans
+le code. Une hausse importante de l’usage demandera une architecture adaptée.
 
-Le jeton de lecture GitHub doit être renouvelé avant son expiration. Un service
-mal configuré, un dépôt devenu public, une panne ou un changement concurrent des
-registres bloque l’accès, sans basculer vers une copie publique.
+Renouveler les deux jetons de service avant leur expiration et surveiller leurs
+autorisations. Un dépôt privé devenu public, une configuration absente, une
+panne ou une version concurrente non vérifiée bloque l’opération sans publier
+une copie des données. Supabase n’est pas une seconde base de dossiers adhérents.
 
-Pour suspendre l’ouverture aux membres, remettre `enabled: false` puis publier.
-Pour révoquer réellement un accès, modifier la fiche ou le diplôme dans le dépôt
-privé, ou désactiver le compte Auth : un réglage d’interface seul ne révoque pas
-un compte côté serveur.
+Pour masquer les fonctions membres du site, remettre `enabled: false` puis
+publier. Ce réglage d’interface **ne révoque pas un compte côté serveur**. Pour
+retirer réellement un accès, modifier la fiche ou ses diplômes dans le dépôt
+privé, désactiver le compte Auth, ou suspendre le service selon le périmètre voulu.
+Git conserve les anciennes versions : archiver une fiche ou annuler une
+inscription ne purge pas son historique.
 
 Documentation officielle : [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages),
 [authentification des fonctions Supabase](https://supabase.com/docs/guides/functions/auth),
 [SMTP personnalisé](https://supabase.com/docs/guides/auth/auth-smtp),
-[clés Supabase](https://supabase.com/docs/guides/api/api-keys).
+[clés Supabase](https://supabase.com/docs/guides/api/api-keys),
+[limites de l’API GitHub](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api).
