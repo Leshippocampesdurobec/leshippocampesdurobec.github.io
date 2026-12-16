@@ -35,6 +35,9 @@ jobs:
           node scripts/test-club-participation.mjs
           node scripts/test-github-private-club.mjs
           node scripts/test-member-access-form.mjs
+          node scripts/test-member-account-auth.mjs
+          node scripts/test-member-account-ui.mjs
+          node scripts/test-member-auth-navigation.mjs
           node scripts/test-github-club-access.mjs
           node scripts/test-member-calendar-service.mjs
           node scripts/test-member-participation-service.mjs

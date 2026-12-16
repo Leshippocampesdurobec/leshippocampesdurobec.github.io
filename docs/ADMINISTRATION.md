@@ -10,7 +10,7 @@ Le lien **Voir le site** reste accessible et ouvre toujours [le site public](htt
 
 Le site distingue trois profils : le **Public** consulte les contenus ouverts sans compte ; le **Membre** utilise un compte par e-mail pour ses rendez-vous et ses propres inscriptions ; l’**Administrateur** utilise GitHub pour gérer les contenus et les dossiers. Les autorisations CODIR et Entraînement complètent le profil Membre et ne donnent aucun droit administrateur.
 
-La préparation de l’espace membre est livrée avec les écrans du site, mais son service externe **n’est pas encore déployé**. Le fichier `github-pages/member-calendar.config.json` conserve **`enabled: false`**. Les comptes réels, invitations, confirmations, SMTP et parcours de récupération doivent être configurés et vérifiés avant activation. Enregistrer des droits ou des conditions d’inscription dans l’administration ne crée pas de compte et n’envoie pas de message.
+La préparation de l’espace membre est livrée avec les écrans de connexion, de première activation et de mot de passe oublié, mais son service externe **n’est pas encore déployé**. Le fichier `github-pages/member-calendar.config.json` conserve **`enabled: false`**. Le projet Auth, les comptes réels, les invitations et l’expéditeur SMTP doivent être configurés et vérifiés avant activation. Enregistrer des droits ou des conditions d’inscription dans l’administration ne crée pas de compte et n’envoie pas de message.
 
 ## Accès réservé aux administrateurs
 
@@ -47,6 +47,8 @@ Dans la fiche, **Autorisations du membre** permet de cocher **Autoriser l’espa
 **Association du compte de connexion** contient le champ technique facultatif. Le laisser vide tant que le compte n’est pas créé ; ne pas y saisir un pseudonyme GitHub ou une adresse e-mail. Pour associer un compte existant, renseigner l’UUID fourni par le service d’authentification. Une valeur invalide est signalée et peut être retirée sans perdre les autorisations cochées. Le retrait d’une association coupe l’accès effectif, tout en conservant les choix préparés.
 
 Ces choix ne créent pas de compte et n’activent pas le service de connexion. Celui-ci reste désactivé dans la configuration livrée ; l’interface le signale explicitement. Les droits ne deviennent utilisables qu’avec le service activé, une identité authentifiée et liée à cette fiche, l’accès membre autorisé et une fiche non archivée.
+
+Après la mise en service, les premières invitations se préparent depuis **Supabase → Authentication → Users → Send invitation**, avec l’adresse personnelle vérifiée par le club. Copier l’UUID de ce compte dans la bonne fiche, puis enregistrer ses autorisations. L’adhérent reçoit un lien, clique sur **Continuer**, choisit lui-même son mot de passe et revient à la connexion. Un lien **Mot de passe oublié** lui permet ensuite de demander une récupération. L’administration du site ne comporte pas encore de bouton d’envoi d’invitation. Les étapes de configuration et les modèles d’e-mail figurent dans le [guide de l’espace membre](AGENDAS-PRIVES.md#invitation-et-mot-de-passe).
 
 Le droit **CODIR** est explicite. Le droit **Entraînement** provient d’au moins un diplôme affecté au membre et marqué comme ouvrant cet accès. Le retrait du dernier diplôme concerné retire cette autorisation. Aucun diplôme n’est déduit automatiquement d’une fonction associative ou d’une information importée. Une fiche archivée ou désactivée ne donne plus accès à l’espace membre.
 
