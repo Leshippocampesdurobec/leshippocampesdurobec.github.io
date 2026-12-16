@@ -9,6 +9,7 @@ import { validatePublicDocument, validatePublicPdf } from '../lib/public-documen
 import { parsePublicVideoUrl } from '../lib/public-video.mjs';
 import { validateMemberCalendarConfig } from '../lib/member-calendar-config.mjs';
 import { adminAlbumKey, validateAdminAlbum } from '../lib/github-admin.ts';
+import { emptyPublicTeam, PUBLIC_TEAM_FEED_PATH, PUBLIC_TEAM_SOURCE_PATH, validatePublicTeam } from '../lib/public-team.mjs';
 
 const project = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const preview = process.argv.includes('--preview');
@@ -57,12 +58,12 @@ async function walk(directory) {
 
 const files = await walk(root);
 const paths = new Set(files.map(path => relative(root, path).split('\\').join('/')));
-for (const name of ['index.html', '404.html', '.nojekyll', 'favicon.svg', 'content/archive-index.json', 'content/public-club.json', 'content/public-media.json', 'content/public-documents.json', 'content/admin-content.json', 'le-club/index.html', 'activites/index.html', 'archives/index.html', 'actualites/index.html', 'photos-videos/index.html', 'agenda/index.html', 'documents/index.html', 'membres/index.html', 'admin/index.html']) assert.ok(paths.has(name), `Fichier public absent : ${name}`);
+for (const name of ['index.html', '404.html', '.nojekyll', 'favicon.svg', 'content/archive-index.json', 'content/public-club.json', 'content/public-media.json', 'content/public-documents.json', 'content/public-team.json', 'content/admin-content.json', 'le-club/index.html', 'activites/index.html', 'archives/index.html', 'actualites/index.html', 'photos-videos/index.html', 'agenda/index.html', 'documents/index.html', 'membres/index.html', 'admin/index.html']) assert.ok(paths.has(name), `Fichier public absent : ${name}`);
 const forbidden = /(?:^|\/)(?:\.git|\.env[^/]*|\.openai|\.wrangler|club\.sqlite[^/]*|auth\.mjs|server\.mjs|package\.json)(?:\/|$)|\.(?:sqlite(?:-wal|-shm)?|pem|map)$/i;
 const mediaPattern = /\.(?:avif|gif|jpe?g|png|webp|bmp|tiff?|heic|heif|mp4|webm|mov|m4v|mkv|avi|ogv)$/i;
 for (const path of paths) {
   assert.ok(!forbidden.test(path), `Fichier privé ou de développement dans la publication : ${path}`);
-  assert.ok(!/^(?:club|data|private|members|supabase)\/|(?:^|\/)(?:members|diplomas|agenda-events|agenda-access|participation|club-records|club-documents|private-members|private-documents|membres-import-prive[^/]*)\.json$|(?:^|\/)membres_[^/]*\.xlsx$/i.test(path), `Donnée de gestion privée dans la publication : ${path}`);
+  assert.ok(!/^(?:club|data|private|members|supabase)\/|(?:^|\/)(?:members|diplomas|roles|agenda-events|agenda-access|participation|club-records|club-documents|private-members|private-documents|membres-import-prive[^/]*)\.json$|(?:^|\/)membres_[^/]*\.xlsx$/i.test(path), `Donnée de gestion privée dans la publication : ${path}`);
   assert.ok(!/\.(?:mp4|webm|mov|m4v|mkv|avi|ogv)$/i.test(path), `Les vidéos doivent rester hébergées ailleurs : ${path}`);
   if (!preview && mediaPattern.test(path)) assert.ok(localMedia.has('/' + path), `Média local non autorisé dans la publication : ${path}`);
   if (/\.pdf$/i.test(path)) assert.ok(publicPdfs.has('/' + path), `PDF public non autorisé : ${path}`);
@@ -138,13 +139,21 @@ assertPublicDocumentTargets(documentsFeed.documents, publicPdfs.keys(), index.en
 for (const item of documentsFeed.documents) {
   if (item.url.startsWith('/')) assert.ok(paths.has(item.url.slice(1)) || paths.has(item.url.slice(1) + 'index.html'), `Destination publique absente : ${item.url}`);
 }
+const teamFeed = JSON.parse(await readFile(resolve(root, '.' + PUBLIC_TEAM_FEED_PATH), 'utf8'));
+assert.deepEqual(teamFeed, validatePublicTeam(teamFeed), 'La présentation publique doit contenir seulement les noms et rôles, dans leur ordre publié.');
+const teamSource = resolve(project, PUBLIC_TEAM_SOURCE_PATH);
+const expectedTeam = existsSync(teamSource) ? validatePublicTeam(JSON.parse(await readFile(teamSource, 'utf8'))) : emptyPublicTeam();
+assert.deepEqual(teamFeed, expectedTeam, 'La présentation de l’équipe doit correspondre exactement à sa source publique validée.');
+assert.equal(info.publishedTeamMembers, teamFeed.members.length);
 // The administration's public snapshot must stay narrowly scoped, and its
 // hashes must describe source files rather than the normalized public feeds.
 const adminContent = JSON.parse(await readFile(resolve(root, 'content/admin-content.json'), 'utf8'));
-assert.deepEqual(Object.keys(adminContent).sort(), ['headSha', 'treeSha', 'settings', 'settingsSha', 'news', 'photos', 'albums', 'documents', 'media', 'documentFiles', 'fileShas'].sort());
+assert.deepEqual(Object.keys(adminContent).sort(), ['headSha', 'treeSha', 'settings', 'settingsSha', 'team', 'news', 'photos', 'albums', 'documents', 'media', 'documentFiles', 'fileShas'].sort());
 assert.equal(adminContent.headSha, '');
 assert.equal(adminContent.treeSha, '');
 const adminPaths = new Set(['github-pages/content/site-settings.json']);
+assert.deepEqual(adminContent.team, teamFeed, 'Le miroir administratif de l’équipe ne peut contenir aucune donnée supplémentaire.');
+if (existsSync(teamSource)) adminPaths.add(PUBLIC_TEAM_SOURCE_PATH);
 assert.deepEqual(Object.keys(adminContent.settings).sort(), ['contact', 'season', 'club', 'events', 'featuredNews', 'faq'].sort());
 assert.equal(adminContent.settingsSha, adminContent.fileShas['github-pages/content/site-settings.json']);
 const albumTitles = new Map(adminContent.albums.map(record => [adminAlbumKey(record.data.title), record.data.title]));
