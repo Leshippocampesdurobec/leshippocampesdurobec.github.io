@@ -2,6 +2,7 @@ import { lstat, readFile, readdir } from 'node:fs/promises';
 import { dirname, extname, relative, resolve, sep } from 'node:path';
 import { MAX_PUBLIC_PDF_BYTES, validatePublicDocument, validatePublicPdf } from '../lib/public-documents.mjs';
 import { parsePublicVideoUrl } from '../lib/public-video.mjs';
+import { adminAlbumKey, validateAdminAlbum } from '../lib/github-admin.ts';
 
 export const CMS_IMAGE_DIRECTORY = '/images/publications/';
 export const CMS_MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -151,10 +152,11 @@ export function assertPublicDocumentTargets(documents, pdfPaths, archiveIds) {
 
 /** CMS collections are public and flat. Unknown/private properties never enter the public feed. */
 export async function readCmsCollection(projectRoot, name) {
-  if (!['news', 'photos', 'documents'].includes(name)) throw new Error('Collection CMS inconnue.');
+  if (!['news', 'photos', 'albums', 'documents'].includes(name)) throw new Error('Collection CMS inconnue.');
   const directory = resolve(projectRoot, 'github-pages/content', name);
   if (!(await requireRealDirectory(resolve(projectRoot, 'github-pages'))) || !(await requireRealDirectory(dirname(directory))) || !(await requireRealDirectory(directory))) return [];
   const result = [];
+  const albumNames = new Set();
   for (const entry of (await readdir(directory, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
     if (entry.name === '.gitkeep' || entry.name === 'README.md') {
       if (!entry.isFile() || entry.isSymbolicLink()) throw new Error(`Fichier de suivi invalide : ${name}/${entry.name}`);
@@ -171,7 +173,13 @@ export async function readCmsCollection(projectRoot, name) {
     catch { throw new Error(`Publication JSON invalide : ${name}/${entry.name}`); }
     if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error(`La publication doit être un objet : ${name}/${entry.name}`);
     if (item.published === false) throw new Error(`Les brouillons privés ne doivent pas être enregistrés dans ce dépôt public : ${name}/${entry.name}`);
-    if (name === 'photos') {
+    if (name === 'albums') {
+      const album = validateAdminAlbum(item);
+      const key = adminAlbumKey(album.title);
+      if (albumNames.has(key)) throw new Error(`Un album porte déjà ce nom : ${album.title}`);
+      albumNames.add(key);
+      result.push({ ...album, id });
+    } else if (name === 'photos') {
       const kind = item.kind ?? 'photo';
       if (kind !== 'photo' && kind !== 'video') throw new Error(`Le média ${id} doit être une photo ou une vidéo.`);
       if (kind === 'photo' && item.videoUrl !== undefined && item.videoUrl !== null && item.videoUrl !== '') throw new Error(`Une photo ne doit pas contenir de lien vidéo : ${id}`);

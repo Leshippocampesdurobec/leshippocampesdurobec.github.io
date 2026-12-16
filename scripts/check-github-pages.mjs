@@ -8,6 +8,7 @@ import { assertPublicDocumentTargets, inspectCmsDocuments, inspectCmsImages, rea
 import { validatePublicDocument, validatePublicPdf } from '../lib/public-documents.mjs';
 import { parsePublicVideoUrl } from '../lib/public-video.mjs';
 import { validateMemberCalendarConfig } from '../lib/member-calendar-config.mjs';
+import { adminAlbumKey, validateAdminAlbum } from '../lib/github-admin.ts';
 
 const project = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const preview = process.argv.includes('--preview');
@@ -140,13 +141,15 @@ for (const item of documentsFeed.documents) {
 // The administration's public snapshot must stay narrowly scoped, and its
 // hashes must describe source files rather than the normalized public feeds.
 const adminContent = JSON.parse(await readFile(resolve(root, 'content/admin-content.json'), 'utf8'));
-assert.deepEqual(Object.keys(adminContent).sort(), ['headSha', 'treeSha', 'settings', 'settingsSha', 'news', 'photos', 'documents', 'media', 'documentFiles', 'fileShas'].sort());
+assert.deepEqual(Object.keys(adminContent).sort(), ['headSha', 'treeSha', 'settings', 'settingsSha', 'news', 'photos', 'albums', 'documents', 'media', 'documentFiles', 'fileShas'].sort());
 assert.equal(adminContent.headSha, '');
 assert.equal(adminContent.treeSha, '');
 const adminPaths = new Set(['github-pages/content/site-settings.json']);
 assert.deepEqual(Object.keys(adminContent.settings).sort(), ['contact', 'season', 'club', 'events', 'featuredNews', 'faq'].sort());
 assert.equal(adminContent.settingsSha, adminContent.fileShas['github-pages/content/site-settings.json']);
-for (const [name, allowed] of [['news', ['title', 'date', 'excerpt', 'body', 'image', 'url']], ['photos', ['title', 'image', 'alt', 'album', 'date', 'description', 'credit', 'order', 'kind', 'videoUrl']], ['documents', ['title', 'description', 'category', 'season', 'url', 'date', 'format', 'order']]]) {
+const albumTitles = new Map(adminContent.albums.map(record => [adminAlbumKey(record.data.title), record.data.title]));
+assert.equal(albumTitles.size, adminContent.albums.length, 'Les noms d’album doivent être uniques sans distinction de casse ou d’espaces.');
+for (const [name, allowed] of [['news', ['title', 'date', 'excerpt', 'body', 'image', 'url']], ['photos', ['title', 'image', 'alt', 'album', 'date', 'description', 'credit', 'order', 'kind', 'videoUrl']], ['albums', ['title']], ['documents', ['title', 'description', 'category', 'season', 'url', 'date', 'format', 'order']]]) {
   assert.ok(Array.isArray(adminContent[name]));
   for (const item of adminContent[name]) {
     assert.match(item.id, /^[A-Za-z0-9][A-Za-z0-9._~-]{0,219}$/);
@@ -159,10 +162,14 @@ for (const [name, allowed] of [['news', ['title', 'date', 'excerpt', 'body', 'im
       assert.deepEqual(item.data, validatePublicDocument(JSON.parse(await readFile(resolve(project, item.path), 'utf8'))));
       assert.ok(documentIds.has(item.id), 'Document administratif absent du catalogue public.');
     }
+    if (name === 'albums') assert.deepEqual(item.data, validateAdminAlbum(JSON.parse(await readFile(resolve(project, item.path), 'utf8'))));
     if (name === 'photos') {
       const published = mediaFeed.photos.find(media => media.id === item.id);
       assert.ok(published, 'Média administratif absent du flux public.');
-      for (const field of ['title', 'kind', 'videoUrl', 'album']) assert.equal(item.data[field], published[field], `Métadonnée média incohérente : ${field}`);
+      for (const field of ['title', 'kind', 'videoUrl']) assert.equal(item.data[field], published[field], `Métadonnée média incohérente : ${field}`);
+      assert.equal(adminAlbumKey(item.data.album), adminAlbumKey(published.album), 'Le média doit conserver son album.');
+      const canonicalAlbum = albumTitles.get(adminAlbumKey(item.data.album));
+      if (canonicalAlbum !== undefined) assert.equal(published.album, canonicalAlbum, 'Le nom publié doit correspondre au catalogue des albums.');
       assert.equal(item.data.image, published.secureUrl);
       assert.equal(item.data.description, published.caption);
     }

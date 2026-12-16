@@ -9,6 +9,7 @@ import { assertPublicDocumentTargets, inspectCmsDocuments, inspectCmsImages, ins
 import { validateSiteSettings } from '../lib/public-site-settings.mjs';
 import { parsePublicVideoUrl } from '../lib/public-video.mjs';
 import { validateMemberCalendarConfig } from '../lib/member-calendar-config.mjs';
+import { adminAlbumKey } from '../lib/github-admin.ts';
 
 const project = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const publicDir = resolve(project, 'public');
@@ -189,6 +190,8 @@ news.sort((a, b) => b.date.localeCompare(a.date));
 
 const rawMedia = object(await readJson(resolve(project, 'github-pages/content/public-media.json')), 'public-media.json');
 if (!Array.isArray(rawMedia.photos)) throw new Error('public-media.json doit contenir un tableau photos.');
+const cmsAlbums = await readCmsCollection(project, 'albums');
+const albumTitles = new Map(cmsAlbums.map(album => [adminAlbumKey(album.title), album.title]));
 const cmsPhotos = [];
 const rawCmsPhotos = await readCmsCollection(project, 'photos');
 for (const item of rawCmsPhotos) {
@@ -233,6 +236,9 @@ const photos = [...cmsPhotos, ...rawMedia.photos].map((photo, i) => {
   if (photo.takenAt && (typeof photo.takenAt !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(photo.takenAt))) throw new Error(`photos[${i}].takenAt doit contenir une date au format AAAA-MM-JJ.`);
   if (secureUrl && !isLocalPhoto && !/^https:\/\/res\.cloudinary\.com\/[A-Za-z0-9_-]+\/image\/upload\/v\d+\/hippocampes-du-robec\/[0-9a-f-]+\.(?:jpg|png|webp)$/.test(secureUrl)) throw new Error(`photos[${i}].secureUrl doit correspondre à une image locale autorisée ou à la photothèque Cloudinary du club.`);
   if (secureUrl) for (const key of ['width', 'height']) if (!Number.isSafeInteger(photo[key]) || photo[key] <= 0 || photo[key] > 100000) throw new Error(`photos[${i}].${key} est invalide.`);
+  const album = textValue(photo.album, `photos[${i}].album`, { optional: true, limit: 1000 }).trim();
+  const albumKey = adminAlbumKey(album);
+  if (!albumTitles.has(albumKey)) albumTitles.set(albumKey, album);
   return {
     id: routeId(photo.id, `photos[${i}]`),
     kind,
@@ -242,7 +248,7 @@ const photos = [...cmsPhotos, ...rawMedia.photos].map((photo, i) => {
     alt: textValue(photo.alt, `photos[${i}].alt`, { optional: true, limit: 2000 }),
     caption: textValue(photo.caption, `photos[${i}].caption`, { optional: true, limit: 10000 }),
     credit: textValue(photo.credit, `photos[${i}].credit`, { optional: true, limit: 1000 }),
-    album: textValue(photo.album, `photos[${i}].album`, { optional: true, limit: 1000 }),
+    album: albumTitles.get(albumKey),
     takenAt: validDate(photo.takenAt, `photos[${i}].takenAt`, true),
     published: true,
     secureUrl,
@@ -347,6 +353,7 @@ const settingsPath = 'github-pages/content/site-settings.json';
 const { sha: settingsSha } = await adminSource(settingsPath);
 const adminNews = await adminCollection('news', cmsNews, ['title', 'date', 'excerpt', 'body', 'image', 'url']);
 const adminPhotos = await adminCollection('photos', rawCmsPhotos, ['title', 'image', 'alt', 'album', 'date', 'description', 'credit', 'order', 'kind', 'videoUrl']);
+const adminAlbums = await adminCollection('albums', cmsAlbums, ['title']);
 const adminDocuments = await adminCollection('documents', cmsDocuments, ['title', 'description', 'category', 'season', 'url', 'date', 'format', 'order']);
 const adminMedia = await Promise.all(mediaFiles.filter(filename => localMedia.has(asPublicPath(filename)) && /\.(?:jpe?g|png|webp|gif)$/i.test(filename)).map(async filename => {
   const path = asPublicPath(filename);
@@ -359,7 +366,7 @@ const adminDocumentFiles = await Promise.all([...publicPdfs.keys()].map(async pa
 }));
 await writeFile(resolve(www, 'content/admin-content.json'), JSON.stringify({
   headSha: '', treeSha: '', settings: siteSettings, settingsSha,
-  news: adminNews, photos: adminPhotos, documents: adminDocuments, media: adminMedia, documentFiles: adminDocumentFiles, fileShas: adminFileShas,
+  news: adminNews, photos: adminPhotos, albums: adminAlbums, documents: adminDocuments, media: adminMedia, documentFiles: adminDocumentFiles, fileShas: adminFileShas,
 }, null, 2) + '\n');
 await writeFile(resolve(www, '.nojekyll'), '');
 if (domain && !preview) await writeFile(resolve(www, 'CNAME'), domain + '\n');
