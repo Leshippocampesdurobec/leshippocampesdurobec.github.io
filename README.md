@@ -64,6 +64,12 @@ La connexion de l’éditeur utilise un jeton en mémoire dans l’onglet. Le pr
 
 Les liens **Voir le site** et **Retour au site** ouvrent toujours le site public GitHub Pages. Le site et les données du club restent indépendants de tout projet professionnel.
 
+## Rôles et équipe du club
+
+**Adhérents → Gérer les rôles** permet de créer les fonctions de l’association, de les ordonner et de les attribuer à une ou plusieurs personnes. Les adhérents non archivés ayant des rôles apparaissent automatiquement dans [L’équipe du club](https://leshippocampesdurobec.github.io/le-club/#equipe), avec une carte par personne et ses fonctions ordonnées. Les filtres de rôles se cumulent avec ceux des diplômes et avec la copie des e-mails.
+
+Le catalogue et les affectations restent privés dans `club/roles.json`. Seuls les noms et les intitulés des rôles sont publiés dans `github-pages/content/team.json`. Les coordonnées et droits d’accès restent privés et ne sont pas modifiés par ces fonctions. L’interface indique tout enregistrement privé réussi dont la publication publique doit être relancée.
+
 ## Photos et vidéos
 
 La page [Photos & vidéos](https://leshippocampesdurobec.github.io/photos-videos/)

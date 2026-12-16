@@ -30,10 +30,15 @@ jobs:
         run: npm ci
       - name: Vérifier le code du site
         run: npm run typecheck
-      - name: Vérifier les accès privés et les diplômes
+      - name: Vérifier les accès privés, les diplômes et les rôles
         run: |
           node scripts/test-club-participation.mjs
           node scripts/test-github-private-club.mjs
+          node scripts/test-club-roles.mjs
+          node scripts/test-public-team.mjs
+          node scripts/test-club-team-publication.mjs
+          node scripts/test-team-github-publication.mjs
+          node scripts/test-team-publication-provider.mjs
           node scripts/test-member-access-form.mjs
           node scripts/test-filtered-member-emails.mjs
           node scripts/test-member-account-auth.mjs

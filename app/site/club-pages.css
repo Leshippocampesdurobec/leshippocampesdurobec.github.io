@@ -56,6 +56,23 @@
 .cp-values { display: flex; gap: 12px 28px; flex-wrap: wrap; margin: 32px 0 20px; padding-top: 26px; border-top: 1px solid var(--cp-line); }
 .cp-values span { color: var(--cp-accent); font-size: 15px; font-weight: 600; }
 .cp-story-copy .cp-affiliation { color: var(--cp-muted); font-size: 14px; }
+.cp-team { padding-block: 0 84px; scroll-margin-top: 145px; }
+.cp-team-heading { display: flex; justify-content: space-between; align-items: flex-end; gap: 30px 60px; padding-top: 55px; border-top: 1px solid var(--cp-line); margin-bottom: 32px; }
+.cp-team-heading .cp-kicker { margin-bottom: 14px; }
+.cp-team-heading h2 { margin-bottom: 0; }
+.cp-team-heading > p { max-width: 425px; margin: 0; color: var(--cp-muted); font-size: 17px; }
+.cp-team-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; padding: 0; margin: 0; list-style: none; }
+.cp-team-card { display: flex; align-items: flex-start; gap: 17px; min-width: 0; padding: 25px; border: 1px solid var(--cp-line); border-radius: 10px; background: rgba(5, 28, 43, .76); }
+.cp-team-initials { display: grid; place-items: center; flex-shrink: 0; width: 48px; height: 48px; border: 1px solid rgba(146, 215, 233, .26); border-radius: 50%; color: var(--cp-accent); background: rgba(146, 215, 233, .09); font-size: 17px; font-weight: 650; letter-spacing: .03em; }
+.cp-team-person { min-width: 0; }
+.cp-team-person h3 { margin: 1px 0 11px; font-size: 19px; line-height: 1.35; font-weight: 600; letter-spacing: -.025em; overflow-wrap: anywhere; }
+.cp-team-roles { display: flex; flex-wrap: wrap; gap: 7px; padding: 0; margin: 0; list-style: none; }
+.cp-team-roles li { max-width: 100%; padding: 4px 9px; border-radius: 4px; background: rgba(146, 215, 233, .08); color: var(--cp-accent); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.cp-team-state { padding: 26px; border: 1px solid var(--cp-line); border-radius: 8px; background: rgba(5, 28, 43, .45); color: var(--cp-muted); }
+.cp-team-state > p { margin: 0 0 18px; }
+.cp-team-empty { display: flex; gap: 18px; align-items: flex-start; }
+.cp-team-empty > svg { flex-shrink: 0; color: var(--cp-accent); margin-top: 3px; }
+.cp-team-empty p { margin: 0 0 10px; }
 .cp-rendezvous { border-block: 1px solid var(--cp-line); background: rgba(8, 38, 56, .8); }
 .cp-rendezvous-inner { display: grid; grid-template-columns: 1.1fr .8fr auto; align-items: center; gap: 30px; padding-block: 34px; }
 .cp-rendezvous .cp-kicker { margin-bottom: 10px; font-size: 13px; }
@@ -198,6 +215,10 @@
   .cp-club-photo { max-width: 650px; }
   .cp-story { grid-template-columns: 1fr; gap: 28px; padding-block: 60px; }
   .cp-story-label h2 br { display: none; }
+  .cp-team { padding-bottom: 60px; }
+  .cp-team-heading { display: block; padding-top: 40px; }
+  .cp-team-heading > p { max-width: 600px; margin-top: 20px; }
+  .cp-team-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cp-membership,
   .cp-questions,
   .cp-contact-grid { grid-template-columns: 1fr; gap: 38px; }
@@ -242,6 +263,10 @@
   .cp-club-photo figcaption { font-size: 13px; }
   .cp-story { padding-block: 46px; }
   .cp-story-copy > p { font-size: 17px; }
+  .cp-team { padding-bottom: 46px; scroll-margin-top: 112px; }
+  .cp-team-heading { padding-top: 30px; margin-bottom: 24px; }
+  .cp-team-grid { grid-template-columns: 1fr; gap: 12px; }
+  .cp-team-card { padding: 21px; }
   .cp-values { gap: 10px 20px; }
   .cp-rendezvous-inner { grid-template-columns: 1fr; gap: 25px; padding-block: 28px; }
   .cp-rendezvous h2 { font-size: 24px; }

@@ -7,6 +7,7 @@ import { publicSiteSettings as settings } from '../../lib/public-site-content';
 import archiveHome from './archive-links.json';
 import { PublicHeader, PublicFooter } from './PublicLayout';
 import OutingsSection from './OutingsSection';
+import ClubTeam from './ClubTeam';
 import { validatePublicDocument, type PublicDocument } from '../../lib/public-documents.mjs';
 import './club-pages.css';
 import '../documents/documents.css';
@@ -109,7 +110,7 @@ export function ClubPage() {
   const registrationIsDownload = registration?.format === 'pdf' && registration.url.startsWith('/');
   const resources = [
     { href: '/documents/', title: 'Les documents du club', detail: 'Le dossier d’adhésion et les ressources de l’association.', icon: FileText },
-    { href: archiveHome.links.team, title: 'L’équipe du club', detail: 'Les personnes qui font vivre l’association.', icon: Users },
+    { href: '/le-club/#equipe', title: 'L’équipe du club', detail: 'Les personnes qui font vivre l’association.', icon: Users },
     { href: archiveHome.links.rules, title: 'Le règlement intérieur', detail: 'Les repères pour vivre le club ensemble.', icon: ShieldCheck },
     { href: archiveHome.links.statutes, title: 'Les statuts de l’association', detail: 'Le fonctionnement des Hippocampes du Robec.', icon: FileText },
     { href: archiveHome.links.tiv, title: 'La documentation TIV', detail: 'Les ressources techniques conservées dans les archives.', icon: FileText },
@@ -141,6 +142,8 @@ export function ClubPage() {
         <div className="cp-story-label"><p className="cp-kicker">UNE HISTOIRE COLLECTIVE</p><h2 id="story-title">Depuis 2001,<br/>l’eau nous rassemble.</h2><a className="cp-text-link" href={siteUrl(archiveHome.links.history)}>Découvrir notre histoire</a></div>
         <div className="cp-story-copy">{settings.club.paragraphs.map((paragraph, index) => <p key={index}>{paragraph}</p>)}<div className="cp-values"><span>L’esprit associatif</span><span>La transmission</span><span>La convivialité</span></div><p className="cp-affiliation">Club affilié à la FFESSM · Darnétal, Normandie</p></div>
       </section>
+
+      <ClubTeam/>
 
       <section className="cp-rendezvous" aria-labelledby="rendezvous-title">
         <div className="cp-container cp-rendezvous-inner">

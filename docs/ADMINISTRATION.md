@@ -66,6 +66,18 @@ Le catalogue des diplômes est commun aux fiches et reste privé. Il peut commen
 
 Les filtres acceptent un ou plusieurs diplômes : **Au moins un** sélectionne les membres possédant l’un des diplômes cochés ; **Tous** retient ceux qui les possèdent tous. Un filtre permet également de retrouver les membres sans diplôme renseigné. La sélection des résultats sert à l’affectation en groupe ou à l’export privé.
 
+## Rôles et équipe du club
+
+Dans **Adhérents → Gérer les rôles**, créer les fonctions de l’association, les modifier ou les supprimer. Les flèches **Monter** et **Descendre** fixent l’ordre de présentation. Le premier rôle place ses titulaires en tête ; à rôle égal, les membres sont classés par nom puis prénom.
+
+Dans une fiche adhérent, cocher une ou plusieurs fonctions dans **Rôles dans l’équipe du club**. Un rôle peut aussi être créé et affecté directement depuis la fiche. Pour agir sur plusieurs personnes, cocher les adhérents puis choisir **Affecter un rôle** ou **Retirer un rôle**. Les filtres de rôles se cumulent avec les filtres de diplômes ; **Copier les e-mails** reprend les résultats affichés.
+
+Les adhérents non archivés ayant au moins un rôle apparaissent sur [L’équipe du club](https://leshippocampesdurobec.github.io/le-club/#equipe), une seule fois chacun, avec tous leurs rôles dans l’ordre choisi. Les noms et les intitulés de rôles sont publics. Les coordonnées, descriptions internes des rôles, diplômes et identifiants restent privés. Les rôles d’association n’accordent aucun accès administrateur, CODIR ou Entraînement.
+
+L’enregistrement d’une affectation, d’un changement de nom, d’un renommage de rôle, d’un ordre ou d’un archivage actualise la présentation de l’équipe. Le bandeau indique l’avancement. Si les fiches privées sont enregistrées mais que la publication échoue, **Réessayer la publication** reprend les données actuelles sans obliger à ressaisir les rôles. La publication GitHub Pages peut ensuite prendre quelques minutes.
+
+Le catalogue et les affectations sont conservés dans le fichier privé `club/roles.json`. Les fiches `club/members.json` gardent leur format compatible avec la connexion membre existante. Seule une projection limitée aux noms et rôles est écrite dans `github-pages/content/team.json` puis exposée dans `content/public-team.json`.
+
 ## Importer des membres
 
 L’import privé accepte un fichier JSON normalisé avec les membres et, si le fichier en contient explicitement, un catalogue de diplômes. L’aperçu indique les fiches à ajouter et les doublons détectés avant enregistrement. L’import ajoute les nouvelles fiches et conserve celles qui existent déjà ; il ne remplace pas leurs données. Les licences et l’identité servent à identifier les doublons, jamais une adresse email familiale seule.

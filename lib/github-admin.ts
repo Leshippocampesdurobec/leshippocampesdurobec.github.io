@@ -1,6 +1,7 @@
 import { validateSiteSettings, type PublicSiteSettings } from './public-site-settings.mjs';
 import { validatePublicDocument, validatePublicPdf, type PublicDocument } from './public-documents.mjs';
 import { parsePublicVideoUrl } from './public-video.mjs';
+import { emptyPublicTeam, validatePublicTeam, PUBLIC_TEAM_SOURCE_PATH, type PublicTeam } from './public-team.mjs';
 
 /** The editor can write public club content in this repository only. */
 export const ADMIN_REPOSITORY = 'Leshippocampesdurobec/leshippocampesdurobec.github.io';
@@ -30,6 +31,7 @@ export interface AdminSnapshot {
   news: ManagedRecord<AdminNews>[];
   photos: ManagedRecord<AdminPhoto>[];
   albums: ManagedRecord<AdminAlbum>[];
+  team: PublicTeam;
   documents: ManagedRecord<PublicDocument>[];
   documentFiles: AdminMedia[];
   media: AdminMedia[];
@@ -153,9 +155,10 @@ export function contentPath(collection: 'news' | 'photos' | 'albums' | 'document
 }
 
 function isPublicPdfPath(path: string): boolean { return /^\/(?:documents\/fichiers|media\/archive)\/[A-Za-z0-9][A-Za-z0-9_-]*\.pdf$/.test(path) && path.slice(path.lastIndexOf('/') + 1).length <= 180; }
-type ContentKind = 'settings' | 'news' | 'photos' | 'albums' | 'documents' | 'image' | 'pdf';
+type ContentKind = 'settings' | 'news' | 'photos' | 'albums' | 'team' | 'documents' | 'image' | 'pdf';
 function contentKind(path: string): ContentKind {
   if (path === ADMIN_SETTINGS_PATH) return 'settings';
+  if (path === PUBLIC_TEAM_SOURCE_PATH) return 'team';
   const collection = /^github-pages\/content\/(news|photos|albums|documents)\/([^/]+)\.json$/.exec(path);
   if (collection?.[1] === 'documents' && !/^[A-Za-z0-9][A-Za-z0-9_-]{0,159}$/.test(collection[2])) return invalid('Le nom du document public contient des caractères non autorisés.');
   if (collection && safeId.test(collection[2]) && collection[2] !== '.' && collection[2] !== '..') return collection[1] as 'news' | 'photos' | 'albums' | 'documents';
@@ -223,7 +226,7 @@ function validateRaster(bytes: Uint8Array, path: string) {
 
 interface GitTreeItem { path: string; sha: string; type: string; mode: string; size?: number }
 interface GitState { headSha: string; treeSha: string; entries: GitTreeItem[]; fileShas: Record<string, string> }
-interface PreparedChange extends AdminChange { kind: ContentKind; parsed?: PublicSiteSettings | AdminNews | AdminPhoto | AdminAlbum | PublicDocument }
+interface PreparedChange extends AdminChange { kind: ContentKind; parsed?: PublicSiteSettings | AdminNews | AdminPhoto | AdminAlbum | PublicTeam | PublicDocument }
 
 export class GitHubAdminClient {
   #token: string;
@@ -333,6 +336,9 @@ export class GitHubAdminClient {
     const settingsFile = state.entries.find(entry => entry.path === ADMIN_SETTINGS_PATH);
     if (!settingsFile || settingsFile.mode !== '100644') throw new GitHubAdminError('response', 'Le fichier des réglages du site est absent ou invalide.');
     const settings = validateSiteSettings(await this.#json(settingsFile.sha));
+    const teamFile = state.entries.find(entry => entry.path === PUBLIC_TEAM_SOURCE_PATH);
+    if (teamFile && teamFile.mode !== '100644') throw new GitHubAdminError('response', 'La présentation de l’équipe n’est pas un fichier ordinaire.');
+    const team = teamFile ? validatePublicTeam(await this.#json(teamFile.sha)) : emptyPublicTeam();
     const news: ManagedRecord<AdminNews>[] = [];
     const photos: ManagedRecord<AdminPhoto>[] = [];
     const albums: ManagedRecord<AdminAlbum>[] = [];
@@ -357,10 +363,24 @@ export class GitHubAdminClient {
     const media = state.entries.filter(entry => entry.mode === '100644' && entry.path.startsWith('public/') && isPublicRasterPath(entry.path.slice('public'.length))).map(entry => ({ path: entry.path.slice('public'.length), repoPath: entry.path, sha: entry.sha, name: entry.path.slice(entry.path.lastIndexOf('/') + 1), size: entry.size }));
     documents.sort((a, b) => a.data.order - b.data.order || a.data.title.localeCompare(b.data.title, 'fr'));
     const documentFiles = state.entries.filter(entry => entry.mode === '100644' && entry.path.startsWith('public/') && isPublicPdfPath(entry.path.slice(6))).map(entry => ({ path: entry.path.slice(6), repoPath: entry.path, sha: entry.sha, name: entry.path.slice(entry.path.lastIndexOf('/') + 1), size: entry.size }));
-    return { ...state, settings, settingsSha: settingsFile.sha, news, photos, albums, media, documents, documentFiles };
+    return { ...state, settings, settingsSha: settingsFile.sha, news, photos, albums, team, media, documents, documentFiles };
   }
 
-  async commit(changes: AdminChange[], message: string, snapshot: AdminSnapshot): Promise<{ sha: string; url: string }> {
+  /** Only the reviewed public projection is written; private source checks never pass through this client. */
+  async publishTeam(team: PublicTeam, assertSourceCurrent: () => Promise<void>): Promise<{ sha: string; url: string; changed: boolean; team: PublicTeam }> {
+    const checked = validatePublicTeam(team);
+    if (typeof assertSourceCurrent !== 'function') invalid('Vérifiez les fiches et les rôles avant de publier l’équipe.');
+    await assertSourceCurrent();
+    const snapshot = await this.load();
+    if (JSON.stringify(snapshot.team) === JSON.stringify(checked)) {
+      await assertSourceCurrent();
+      return { sha: snapshot.headSha, url: `https://github.com/${ADMIN_REPOSITORY}/commit/${snapshot.headSha}`, changed: false, team: checked };
+    }
+    const result = await this.commit([{ path: PUBLIC_TEAM_SOURCE_PATH, content: JSON.stringify(checked) }], 'Mettre à jour la présentation publique de l’équipe du club', snapshot, assertSourceCurrent);
+    return { ...result, changed: true, team: checked };
+  }
+
+  async commit(changes: AdminChange[], message: string, snapshot: AdminSnapshot, assertSourceCurrent?: () => Promise<void>): Promise<{ sha: string; url: string }> {
     if (this.#saving) throw new GitHubAdminError('busy', 'Un enregistrement est déjà en cours.');
     this.#saving = true;
     try {
@@ -375,7 +395,7 @@ export class GitHubAdminClient {
         if (paths.has(change.path)) invalid('Un même fichier ne peut être modifié deux fois dans un enregistrement.');
         paths.add(change.path);
         if (change.content === null) {
-          if (kind === 'settings') invalid('Les réglages du site ne peuvent pas être supprimés.');
+          if (kind === 'settings' || kind === 'team') invalid('Les réglages ou la présentation de l’équipe ne peuvent pas être supprimés. Enregistrez une équipe vide pour la retirer.');
           return { path: change.path, content: null, kind };
         }
         if (typeof change.content !== 'string') return invalid('Le contenu d’un fichier est invalide.');
@@ -390,7 +410,7 @@ export class GitHubAdminClient {
         if (change.encoding && change.encoding !== 'utf-8') invalid('Les textes doivent être encodés en UTF‑8.');
         if (new TextEncoder().encode(change.content).byteLength > MAX_JSON_BYTES) invalid('Ce contenu dépasse la limite de 512 Kio.');
         const raw = parseJson(change.content, 'Le contenu');
-        const parsed = kind === 'settings' ? validateSiteSettings(raw) : kind === 'news' ? validateAdminNews(raw) : kind === 'documents' ? validatePublicDocument(raw) : kind === 'albums' ? validateAdminAlbum(raw) : validateAdminPhoto(raw);
+        const parsed = kind === 'settings' ? validateSiteSettings(raw) : kind === 'team' ? validatePublicTeam(raw) : kind === 'news' ? validateAdminNews(raw) : kind === 'documents' ? validatePublicDocument(raw) : kind === 'albums' ? validateAdminAlbum(raw) : validateAdminPhoto(raw);
         const content = JSON.stringify(parsed, null, 2) + '\n';
         const length = new TextEncoder().encode(content).byteLength;
         if (length > MAX_JSON_BYTES) invalid('Ce contenu dépasse la limite de 512 Kio.');
@@ -398,6 +418,10 @@ export class GitHubAdminClient {
         return { path: change.path, content, encoding: 'utf-8', kind, parsed };
       });
       if (bytes > MAX_COMMIT_BYTES) invalid('Cet enregistrement dépasse 20 Mio. Ajoutez moins de photos à la fois.');
+      if (prepared.some(change => change.kind === 'team')) {
+        if (typeof assertSourceCurrent !== 'function') invalid('La présentation de l’équipe se publie depuis les rôles des adhérents.');
+        await assertSourceCurrent();
+      }
       const current = await this.#gitState();
       for (const change of prepared) {
         if (current.fileShas[change.path] !== snapshot.fileShas[change.path]) throw new GitHubAdminError('conflict', 'Un contenu que vous modifiez a été changé ailleurs. Vos saisies sont conservées ; rechargez la version GitHub avant de les appliquer.');
@@ -495,7 +519,7 @@ export class GitHubAdminClient {
           if (!current.entries.some(entry => entry.path === `public/content/entries/${id}.json` && entry.mode === '100644')) invalid('La page des archives choisie est introuvable.');
         }
       };
-      const checkReferences = (kind: ContentKind, parsed: PublicSiteSettings | AdminNews | AdminPhoto | AdminAlbum | PublicDocument) => {
+      const checkReferences = (kind: ContentKind, parsed: PublicSiteSettings | AdminNews | AdminPhoto | AdminAlbum | PublicTeam | PublicDocument) => {
         if (kind === 'settings') { const settings = parsed as PublicSiteSettings; checkImage(settings.season.calendarImage); settings.featuredNews.forEach(item => checkImage(item.image)); }
         else if (kind === 'documents') checkDocument(parsed as PublicDocument);
         else if (kind === 'news' || kind === 'photos') checkImage((parsed as AdminNews | AdminPhoto).image);
@@ -522,6 +546,7 @@ export class GitHubAdminClient {
       const tree = await this.#mutation('/git/trees', 'POST', { base_tree: current.treeSha, tree: treeEntries });
       const commit = await this.#mutation('/git/commits', 'POST', { message: commitMessage, tree: checkedSha(tree.sha), parents: [current.headSha] });
       const sha = checkedSha(commit.sha);
+      if (prepared.some(change => change.kind === 'team')) await assertSourceCurrent!();
       const updatedRef = await this.#mutation(`/git/refs/heads/${ADMIN_BRANCH}`, 'PATCH', { sha, force: false });
       if (checkedSha(object(updatedRef.object, 'La branche enregistrée').sha) !== sha) throw new GitHubAdminError('response', 'GitHub n’a pas confirmé la version attendue. Rechargez les contenus pour vérifier l’enregistrement.');
       return { sha, url: `https://github.com/${ADMIN_REPOSITORY}/commit/${sha}` };

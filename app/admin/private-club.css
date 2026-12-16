@@ -162,6 +162,38 @@
 .pvc-assignment-removal{background:#3a2f38;border-color:#805866;color:#efcbd0}
 .pvc-inline-empty>.adm-btn{margin-top:14px}
 
+/* Club roles and the public team. */
+.pvc-role-controls{margin-top:13px;padding-top:13px;border-top:1px solid #2d4d60}
+.pvc-member-roles{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.pvc-role-tag{display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border:1px solid #75674b;border-radius:5px;background:#35372f;color:#eee0b9;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+.pvc-role-tag>svg{flex-shrink:0}
+.pvc-role-filter-chip{background:#374035;border-color:#63745b;color:#e2ebcc}
+.pvc-role-filter-chip:hover{background:#46523d}
+.pvc-team-public-note{display:flex;align-items:flex-start;gap:9px;padding:14px 15px;border:1px solid #3c6675;border-radius:8px;background:#133746;color:#c1e1ea;font-size:13px;line-height:1.7;margin:15px 0 20px}
+.pvc-team-public-note>svg{flex-shrink:0;margin-top:3px;color:#a8d7e2}
+.pvc-team-public-note>span{min-width:0}
+.pvc-role-options{margin:16px 0 20px;max-height:320px;overflow:auto;padding:2px 3px 4px 0}
+.pvc-member-roles-section .pvc-section-title{align-items:flex-start}
+.pvc-member-roles-section .pvc-section-title>h3{line-height:1.45}
+.pvc-member-roles-section .pvc-section-title>span{padding-top:3px}
+.pvc-role-order-heading{margin:23px 0 14px}
+.pvc-role-order-heading h3{margin:0 0 7px;font-size:17px;color:#d4edf5}
+.pvc-role-order-heading p{margin:0;font-size:13px;line-height:1.7;color:#abc8d7}
+.pvc-role-catalogue-list{list-style:none;padding:0;margin:0}
+.pvc-role-position{display:grid;place-items:center;flex-shrink:0;min-width:32px;height:34px;padding:0 5px;border:1px solid #406a7c;border-radius:6px;background:#1a4354;color:#d4edf5;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+.pvc-role-order-actions{display:flex;align-items:center;border-right:1px solid #355a6e;padding-right:6px;margin-right:3px;gap:3px}
+.pvc-role-catalogue-row .pvc-role-actions{gap:4px}
+.pvc-role-order-actions .adm-icon-btn:disabled{opacity:.35;cursor:not-allowed}
+@media(max-width:640px){
+  .pvc-role-catalogue-row{display:grid;grid-template-columns:31px minmax(0,1fr);align-items:start;gap:10px}
+  .pvc-role-catalogue-row .pvc-role-actions{grid-column:2;justify-self:start;margin-left:0;gap:7px}
+  .pvc-role-catalogue-row .pvc-role-copy{grid-column:2}
+  .pvc-role-catalogue-row .adm-icon-btn{min-width:35px;width:35px;min-height:35px}
+  .pvc-team-public-note{padding:12px;font-size:12px;gap:8px}
+  .pvc-role-position{min-width:29px;height:32px;font-size:13px}
+  .pvc-member-roles-section .pvc-section-title{flex-wrap:wrap;gap:4px}
+}
+
 /* Calendar permissions and private calendar editing. */
 .pvc-access-preparation{display:flex;align-items:flex-start;gap:9px;padding:14px 15px;border:1px solid #416378;border-radius:8px;background:#143247;color:#b8d5e4;font-size:13px;line-height:1.7;margin:0 0 20px}
 .pvc-access-preparation>svg{flex-shrink:0;margin-top:3px;color:#a6d6e5}

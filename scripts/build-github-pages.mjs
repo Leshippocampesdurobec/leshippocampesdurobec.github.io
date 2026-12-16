@@ -10,6 +10,7 @@ import { validateSiteSettings } from '../lib/public-site-settings.mjs';
 import { parsePublicVideoUrl } from '../lib/public-video.mjs';
 import { validateMemberCalendarConfig } from '../lib/member-calendar-config.mjs';
 import { adminAlbumKey } from '../lib/github-admin.ts';
+import { emptyPublicTeam, PUBLIC_TEAM_FEED_PATH, PUBLIC_TEAM_SOURCE_PATH, validatePublicTeam } from '../lib/public-team.mjs';
 
 const project = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const publicDir = resolve(project, 'public');
@@ -188,6 +189,9 @@ const news = [...rawNews.news, ...cmsNews].map((item, i) => {
 if (new Set(news.map(item => item.id)).size !== news.length) throw new Error('Les identifiants des actualités doivent être uniques.');
 news.sort((a, b) => b.date.localeCompare(a.date));
 
+const teamSource = resolve(project, PUBLIC_TEAM_SOURCE_PATH);
+const team = existsSync(teamSource) ? validatePublicTeam(await readJson(teamSource)) : emptyPublicTeam();
+
 const rawMedia = object(await readJson(resolve(project, 'github-pages/content/public-media.json')), 'public-media.json');
 if (!Array.isArray(rawMedia.photos)) throw new Error('public-media.json doit contenir un tableau photos.');
 const cmsAlbums = await readCmsCollection(project, 'albums');
@@ -330,6 +334,7 @@ if (preview) {
 await writeFile(resolve(www, 'content/public-club.json'), JSON.stringify({ news }, null, 2) + '\n');
 await writeFile(resolve(www, 'content/public-media.json'), JSON.stringify({ photos }, null, 2) + '\n');
 await writeFile(resolve(www, 'content/public-documents.json'), JSON.stringify({ documents }, null, 2) + '\n');
+await writeFile(resolve(www, '.' + PUBLIC_TEAM_FEED_PATH), JSON.stringify(team, null, 2) + '\n');
 
 // This snapshot contains only the public, editable content already checked
 // above. It lets the administration display its lists without an API token.
@@ -351,6 +356,7 @@ async function adminCollection(name, items, fields) {
 }
 const settingsPath = 'github-pages/content/site-settings.json';
 const { sha: settingsSha } = await adminSource(settingsPath);
+if (existsSync(teamSource)) await adminSource(PUBLIC_TEAM_SOURCE_PATH);
 const adminNews = await adminCollection('news', cmsNews, ['title', 'date', 'excerpt', 'body', 'image', 'url']);
 const adminPhotos = await adminCollection('photos', rawCmsPhotos, ['title', 'image', 'alt', 'album', 'date', 'description', 'credit', 'order', 'kind', 'videoUrl']);
 const adminAlbums = await adminCollection('albums', cmsAlbums, ['title']);
@@ -365,7 +371,7 @@ const adminDocumentFiles = await Promise.all([...publicPdfs.keys()].map(async pa
   return { path, repoPath, ...(await adminSource(repoPath)), name: basename(path) };
 }));
 await writeFile(resolve(www, 'content/admin-content.json'), JSON.stringify({
-  headSha: '', treeSha: '', settings: siteSettings, settingsSha,
+  headSha: '', treeSha: '', settings: siteSettings, settingsSha, team,
   news: adminNews, photos: adminPhotos, albums: adminAlbums, documents: adminDocuments, media: adminMedia, documentFiles: adminDocumentFiles, fileShas: adminFileShas,
 }, null, 2) + '\n');
 await writeFile(resolve(www, '.nojekyll'), '');
@@ -410,7 +416,7 @@ if (siteUrl && !preview) {
 const outputFiles = await filesIn(www);
 for (const filename of outputFiles) {
   const path = relative(www, filename).split(sep).join('/');
-  if (/^(?:club|data|private|members|supabase)\/|(?:^|\/)(?:members|diplomas|agenda-events|agenda-access|participation|club-records|club-documents|private-members|private-documents|membres-import-prive[^/]*)\.json$|(?:^|\/)membres_[^/]*\.xlsx$/i.test(path)) throw new Error(`Donnée privée interdite dans la publication : ${path}`);
+  if (/^(?:club|data|private|members|supabase)\/|(?:^|\/)(?:members|diplomas|roles|agenda-events|agenda-access|participation|club-records|club-documents|private-members|private-documents|membres-import-prive[^/]*)\.json$|(?:^|\/)membres_[^/]*\.xlsx$/i.test(path)) throw new Error(`Donnée privée interdite dans la publication : ${path}`);
   if (videoPattern.test(path)) throw new Error(`Fichier vidéo interdit dans la publication : ${path}`);
 }
 const publishedMedia = outputFiles.filter(filename => imagePattern.test(filename) || videoPattern.test(filename));
@@ -432,6 +438,7 @@ await writeFile(resolve(staging, 'BUILD-INFO.json'), JSON.stringify({
   publishedNews: news.length,
   publishedPhotos: photos.length,
   publishedDocuments: documents.length,
+  publishedTeamMembers: team.members.length,
   publicPdfFiles: publicPdfs.size,
   publicPdfPaths: [...publicPdfs.keys()].sort(),
   externalMediaFiles: externalMediaPaths.length,
