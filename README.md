@@ -54,9 +54,9 @@ récupérées restent des liens vers leur source.
 
 ## Administration
 
-L’[administration intégrée](https://leshippocampesdurobec.github.io/admin/) propose des formulaires pour les actualités, les photos, le calendrier, les documents et les informations du club. Les contenus publics sont conservés dans **Leshippocampesdurobec/leshippocampesdurobec.github.io** et publiés par GitHub Actions.
+L’[administration intégrée](https://leshippocampesdurobec.github.io/admin/) propose des formulaires pour les actualités, les photos, le calendrier, les documents, les informations du club et le suivi des inscriptions et versements. Les contenus publics sont conservés dans **Leshippocampesdurobec/leshippocampesdurobec.github.io** et publiés par GitHub Actions.
 
-Les fiches adhérents et les pièces privées utilisent le dépôt **privé Leshippocampesdurobec/Hippocampes-prive**, jamais le dossier de publication de ce dépôt. L’accès est vérifié par GitHub à chaque opération privée. **Accès et droits** permet au propriétaire de gérer les collaborateurs et les invitations par dépôt ; aucun rôle fin par rubrique n’est simulé.
+Les fiches adhérents, les pièces, les événements réservés au club et le registre `club/participation.json` utilisent le dépôt **privé Leshippocampesdurobec/Hippocampes-prive**, jamais le dossier de publication de ce dépôt. L’accès administrateur est vérifié par GitHub à chaque opération privée. **Accès et droits** permet au propriétaire de gérer les collaborateurs et les invitations par dépôt ; aucun rôle fin par rubrique n’est simulé.
 
 La page [Documents](https://leshippocampesdurobec.github.io/documents/) donne directement accès au dossier d’adhésion vierge 2026–2027, au règlement, aux statuts et à la documentation TIV. Les nouveaux PDF publics sont conservés dans `public/documents/fichiers/` et leurs fiches dans `github-pages/content/documents/`.
 
@@ -74,17 +74,57 @@ ajouté à GitHub Pages et les lecteurs ne se chargent qu’après un clic.
 Les cinq albums historiques restent accessibles depuis une section Archives ;
 leurs anciennes pages ne deviennent pas des fiches de la nouvelle photothèque.
 
-## Agendas et accès membres
+## Trois profils d’accès
 
-L’agenda comporte les vues **Public**, **Cordir** et **Entraînement**. Les deux
-vues privées sont préparées mais verrouillées tant que le service de connexion
-par e-mail du club n’est pas activé. Les droits Cordir sont explicites ; ceux des
-entraîneurs dépendent des diplômes affectés. Ils ne donnent pas accès à
-l’administration. Le [guide des agendas privés](docs/AGENDAS-PRIVES.md) décrit
-l’état réel, la configuration et les vérifications à faire avant activation.
+| Profil | Connexion et usage |
+| --- | --- |
+| Public | Sans compte : pages du club, actualités, médias, documents publics et agenda public. |
+| Membre | Compte par e-mail vérifié, lié à une fiche active et non archivée : espace membre, rendez-vous autorisés, inscriptions personnelles et consultation de son propre suivi. |
+| Administrateur | Compte GitHub autorisé en écriture sur les deux dépôts : contenus publics, dossiers privés, participants et versements. |
 
-L’administration affiche uniquement son écran de connexion avant vérification
-d’un administrateur GitHub autorisé. Le compte propriétaire conserve ses droits.
+La connexion membre ne donne aucun accès à `/admin/`. CODIR et Entraînement
+sont des autorisations supplémentaires du profil Membre, pas des profils
+administrateurs. Le compte propriétaire GitHub conserve ses droits.
+
+## Agendas, sorties et inscriptions
+
+L’agenda comporte quatre audiences : **Public**, **Membres**, **CODIR** et
+**Entraînement**. Tout compte membre actif et lié ouvre l’agenda Membres ; CODIR
+demande une autorisation explicite, et Entraînement dépend des diplômes affectés.
+Les événements publics existants conservent leurs identifiants et leur audience.
+
+La page [Activités](https://leshippocampesdurobec.github.io/activites/#prochaines-sorties),
+dans **Explorer & partager**, reprend les sorties datées en cours ou à venir du
+même agenda, avec les mêmes identifiants. Elle distingue les sorties publiques
+des sorties réservées aux membres. L’[Espace membre](https://leshippocampesdurobec.github.io/membres/)
+regroupe la connexion et les inscriptions personnelles. Le calendrier permet
+également l’inscription aux autres événements datés non fériés lorsque le club
+en ouvre les inscriptions.
+
+Les interfaces et le service sont préparés dans cette version, mais **le service
+membre n’est pas déployé et `github-pages/member-calendar.config.json` conserve
+`enabled: false`**. La publication sur GitHub Pages ne crée aucun compte, n’envoie
+aucune invitation et n’active pas les inscriptions par e-mail. Les parcours réels
+de compte, de confirmation, de SMTP et de récupération restent à configurer et
+à vérifier avant l’ouverture.
+
+Après activation, chaque membre pourra s’inscrire ou annuler sa propre
+participation aux événements accessibles. L’administration prépare les tarifs
+et suit les versements reçus, les acomptes et les soldes dans
+`club/participation.json`, exclusivement privé. **Le tarif total et l’acompte
+doivent être renseignés avant l’ouverture** : saisir `0` pour un événement
+gratuit ou sans acompte. Les cycles d’inscription, les tarifs acceptés et les
+paiements sont conservés ; une correction ajoute une contre-écriture et ne
+déclenche aucun remboursement bancaire.
+
+Supabase Auth vérifie l’identité ; la fonction serveur relit les droits sur
+GitHub et n’entretient pas de copie des dossiers dans une base applicative.
+Les jetons GitHub de lecture et d’écriture sont séparés, conservés côté serveur
+et limités au dépôt privé. Aucun secret n’est ajouté à Pages. Cette architecture
+vise un petit club à faible volume ; les quotas GitHub doivent être suivis.
+
+Le [guide des agendas et de l’espace membre](docs/AGENDAS-PRIVES.md) décrit
+l’activation, les permissions, les garanties de concurrence et leurs limites.
 
 ## Construction locale
 
