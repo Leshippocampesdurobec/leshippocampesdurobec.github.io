@@ -13,14 +13,16 @@ export const PRIVATE_CLUB_MAX_FILE_BYTES = 5 * 1024 * 1024;
 export const PRIVATE_CLUB_MEMBERS_PATH = 'club/members.json';
 export const PRIVATE_CLUB_DOCUMENTS_PATH = 'club/documents.json';
 export const PRIVATE_CLUB_DIPLOMAS_PATH = 'club/diplomas.json';
+export const PRIVATE_CLUB_ROLES_PATH = 'club/roles.json';
 export const PRIVATE_CLUB_CALENDAR_PATH = 'club/agenda-events.json';
 export const PRIVATE_CLUB_MAX_IMPORT_BYTES = 2 * 1024 * 1024;
 const MAX_REGISTER_BYTES = 1024 * 1024;
 const MAX_RECORDS = 2000;
 const MAX_DIPLOMAS = 500;
-const REGISTER_PATHS = { members: PRIVATE_CLUB_MEMBERS_PATH, documents: PRIVATE_CLUB_DOCUMENTS_PATH, diplomas: PRIVATE_CLUB_DIPLOMAS_PATH, events: PRIVATE_CLUB_CALENDAR_PATH, participation: PRIVATE_CLUB_PARTICIPATION_PATH };
+const MAX_ROLES = 500;
+const REGISTER_PATHS = { members: PRIVATE_CLUB_MEMBERS_PATH, documents: PRIVATE_CLUB_DOCUMENTS_PATH, diplomas: PRIVATE_CLUB_DIPLOMAS_PATH, roles: PRIVATE_CLUB_ROLES_PATH, events: PRIVATE_CLUB_CALENDAR_PATH, participation: PRIVATE_CLUB_PARTICIPATION_PATH };
 type Register = keyof typeof REGISTER_PATHS;
-type ArrayRegister = Exclude<Register, 'participation'>;
+type ArrayRegister = Exclude<Register, 'participation' | 'roles'>;
 const API = 'https://api.github.com';
 const REPO = `/repos/${PRIVATE_CLUB_REPOSITORY}`;
 const SHA = /^[a-f0-9]{40}$/;
@@ -31,7 +33,7 @@ const MIME: Record<string, string> = { pdf: 'application/pdf', jpg: 'image/jpeg'
 export interface PrivateMember {
   id: string; firstName: string; lastName: string; email: string; phone: string;
   salutation: string; birthDate: string; address: string; postalCode: string; city: string;
-  country: string; insurance: string; secondaryPhone: string; training: string[]; diplomaIds: string[];
+  country: string; insurance: string; secondaryPhone: string; training: string[]; diplomaIds: string[]; roleIds: string[];
   emergencyContact: string; level: string; role: 'member' | 'instructor' | 'treasurer' | 'admin';
   groups: string[]; caciExpiry: string; licenseExpiry: string; licenseNumber: string;
   status: 'pending' | 'active' | 'inactive'; season: string; membershipFormReceived: boolean;
@@ -41,6 +43,12 @@ export interface PrivateMember {
 export interface PrivateDiploma {
   id: string; name: string; category: string; description: string; grantsTrainingAccess: boolean; updatedAt: string;
 }
+/** Club functions describe the public team. They never grant account permissions. */
+export interface PrivateRole {
+  id: string; name: string; description: string; order: number; updatedAt: string;
+}
+interface PrivateRoleAssignment { memberId: string; roleIds: string[] }
+interface PrivateRoleRegister { roles: PrivateRole[]; assignments: PrivateRoleAssignment[] }
 export interface PrivateCalendarEvent extends PublicEvent {
   audience: 'members' | 'cordir' | 'training'; updatedAt: string;
 }
@@ -49,7 +57,7 @@ export interface PrivateDocument {
   filePath: string; filename: string; mimeType: string; size: number; archived: boolean; updatedAt: string;
 }
 export interface PrivateClubSnapshot {
-  headSha: string; treeSha: string; members: PrivateMember[]; documents: PrivateDocument[]; diplomas: PrivateDiploma[]; calendarEvents: PrivateCalendarEvent[];
+  headSha: string; treeSha: string; members: PrivateMember[]; documents: PrivateDocument[]; diplomas: PrivateDiploma[]; roles: PrivateRole[]; calendarEvents: PrivateCalendarEvent[];
   participation: ClubParticipationState;
   fileShas: Record<string, string>;
 }
@@ -126,20 +134,23 @@ function checkedFilePath(value: unknown, documentId?: string): { path: string; e
 
 export function validatePrivateMember(value: unknown): PrivateMember {
   const item = object(value);
-  fields(item, ['id', 'firstName', 'lastName', 'email', 'phone', 'salutation', 'birthDate', 'address', 'postalCode', 'city', 'country', 'insurance', 'secondaryPhone', 'training', 'diplomaIds', 'emergencyContact', 'level', 'role', 'groups', 'caciExpiry', 'licenseExpiry', 'licenseNumber', 'status', 'season', 'membershipFormReceived', 'calendarUserId', 'calendarEnabled', 'calendarCordir', 'notes', 'archived', 'updatedAt']);
+  fields(item, ['id', 'firstName', 'lastName', 'email', 'phone', 'salutation', 'birthDate', 'address', 'postalCode', 'city', 'country', 'insurance', 'secondaryPhone', 'training', 'diplomaIds', 'roleIds', 'emergencyContact', 'level', 'role', 'groups', 'caciExpiry', 'licenseExpiry', 'licenseNumber', 'status', 'season', 'membershipFormReceived', 'calendarUserId', 'calendarEnabled', 'calendarCordir', 'notes', 'archived', 'updatedAt']);
   const email = text(item.email, 'L’adresse email', 254);
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(email)) invalid('L’adresse email est invalide.');
   const groups = labels(item.groups, 'groupes');
   const rawDiplomas = item.diplomaIds ?? [];
   if (!Array.isArray(rawDiplomas) || rawDiplomas.length > 50) invalid('Attribuez au maximum 50 diplômes à un adhérent.');
   const diplomaIds = [...new Set(rawDiplomas.map(value => id(value)))];
+  const rawRoles = item.roleIds ?? [];
+  if (!Array.isArray(rawRoles) || rawRoles.length > 50) invalid('Attribuez au maximum 50 rôles à un adhérent.');
+  const roleIds = [...new Set(rawRoles.map(value => id(value)))];
   return {
     id: id(item.id), firstName: text(item.firstName, 'Le prénom', 80, false), lastName: text(item.lastName, 'Le nom', 80, false),
     email, phone: text(item.phone, 'Le téléphone', 50), emergencyContact: text(item.emergencyContact, 'La personne à prévenir', 250),
     salutation: text(item.salutation, 'La civilité', 40), birthDate: day(item.birthDate), address: text(item.address, 'L’adresse', 500),
     postalCode: text(item.postalCode, 'Le code postal', 20), city: text(item.city, 'La ville', 120), country: text(item.country, 'Le pays', 80),
     insurance: text(item.insurance, 'L’assurance', 200), secondaryPhone: text(item.secondaryPhone, 'Le téléphone secondaire', 50),
-    training: labels(item.training, 'préparations'), diplomaIds,
+    training: labels(item.training, 'préparations'), diplomaIds, roleIds,
     level: text(item.level, 'Le niveau', 80), role: choice(item.role, ['member', 'instructor', 'treasurer', 'admin'], 'member'), groups,
     caciExpiry: day(item.caciExpiry), licenseExpiry: day(item.licenseExpiry), licenseNumber: text(item.licenseNumber, 'La licence', 80),
     status: choice(item.status, ['pending', 'active', 'inactive'], 'pending'), season: text(item.season, 'La saison', 40),
@@ -153,6 +164,14 @@ export function validatePrivateDiploma(value: unknown): PrivateDiploma {
   const item = object(value);
   fields(item, ['id', 'name', 'category', 'description', 'grantsTrainingAccess', 'updatedAt']);
   return { id: id(item.id), name: text(item.name, 'Le nom du diplôme', 120, false), category: text(item.category, 'La catégorie', 80), description: text(item.description, 'La description', 1000), grantsTrainingAccess: bool(item.grantsTrainingAccess), updatedAt: timestamp(item.updatedAt) };
+}
+
+export function validatePrivateRole(value: unknown): PrivateRole {
+  const item = object(value);
+  fields(item, ['id', 'name', 'description', 'order', 'updatedAt']);
+  const order = item.order === undefined ? 0 : item.order;
+  if (typeof order !== 'number' || !Number.isSafeInteger(order) || order < 0 || order > 9999) invalid('L’ordre du rôle doit être un entier entre 0 et 9999.');
+  return { id: id(item.id), name: text(item.name, 'Le nom du rôle', 120, false).replace(/\s+/gu, ' '), description: text(item.description, 'La description', 1000), order, updatedAt: timestamp(item.updatedAt) };
 }
 
 const CALENDAR_FIELDS = ['id', 'title', 'date', 'endDate', 'startTime', 'endTime', 'dateLabel', 'dateValue', 'category', 'calendarCategory', 'status', 'timeLabel', 'description', 'contactSubject', 'location', 'calendarDescription', 'sourceUrl'];
@@ -214,6 +233,16 @@ function validateDiplomaReferences(members: PrivateMember[], diplomas: PrivateDi
   const ids = new Set(diplomas.map(diploma => diploma.id));
   if (members.some(member => member.diplomaIds.some(diplomaId => !ids.has(diplomaId)))) invalid('Un diplôme attribué est absent du catalogue. Rechargez les dossiers avant d’enregistrer.');
 }
+function roleList(value: unknown): PrivateRole[] {
+  const result = list(value, validatePrivateRole);
+  if (result.length > MAX_ROLES) invalid('Le catalogue peut contenir au maximum 500 rôles.');
+  if (new Set(result.map(role => normalizedName(role.name))).size !== result.length) invalid('Un rôle portant ce nom existe déjà dans le catalogue.');
+  return result;
+}
+function validateRoleReferences(members: PrivateMember[], roles: PrivateRole[]) {
+  const ids = new Set(roles.map(role => role.id));
+  if (members.some(member => member.roleIds.some(roleId => !ids.has(roleId)))) invalid('Un rôle attribué est absent du catalogue. Rechargez les dossiers avant d’enregistrer.');
+}
 
 /** This is an eligibility calculation only; authenticated server-side reads enforce it. */
 export function getMemberCalendarAccess(member: PrivateMember, diplomas: PrivateDiploma[]): { members: boolean; cordir: boolean; training: boolean } {
@@ -235,11 +264,19 @@ export function matchesMemberDiplomas(member: Pick<PrivateMember, 'diplomaIds'>,
   return mode === 'all' ? selectedIds.every(diplomaId => assigned.has(diplomaId)) : selectedIds.some(diplomaId => assigned.has(diplomaId));
 }
 
+export function matchesMemberRoles(member: Pick<PrivateMember, 'roleIds'>, selectedIds: string[], mode: DiplomaMatchMode = 'any'): boolean {
+  if (!Array.isArray(selectedIds) || !['any', 'all'].includes(mode)) invalid('Choisissez un filtre de rôles valide.');
+  if (!selectedIds.length) return true;
+  const assigned = new Set(member.roleIds ?? []);
+  return mode === 'all' ? selectedIds.every(roleId => assigned.has(roleId)) : selectedIds.some(roleId => assigned.has(roleId));
+}
+
 export function validatePrivateMemberImport(value: unknown): PrivateMemberImport {
   const raw = object(value);
   fields(raw, ['version', 'members', 'diplomas']);
   if (raw.version !== 1) invalid('Ce format d’import des adhérents n’est pas pris en charge.');
   const members = memberList(raw.members), diplomas = diplomaList(raw.diplomas);
+  if (members.some(member => member.roleIds.length)) invalid('Un import ne peut pas attribuer de rôle public. Affectez les rôles depuis les fiches des adhérents.');
   if (members.some(member => member.calendarUserId || member.calendarEnabled || member.calendarCordir) || diplomas.some(diploma => diploma.grantsTrainingAccess)) invalid('Un import ne peut pas attribuer une identité de connexion ou des droits d’accès aux agendas. Configurez ces droits depuis les fiches et le catalogue.');
   validateDiplomaReferences(members, diplomas);
   const result: PrivateMemberImport = { version: 1, members, diplomas };
@@ -455,31 +492,76 @@ export class GitHubPrivateClubClient {
     try { raw = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); } catch { throw new PrivateClubError('response', 'Le registre des participations ne contient pas un texte valide.'); }
     return validateClubParticipation(raw);
   }
+  async #rolesRegister(state: GitState): Promise<PrivateRoleRegister> {
+    const entry = state.entries.find(item => item.path === PRIVATE_CLUB_ROLES_PATH);
+    if (!entry) return { roles: [], assignments: [] };
+    if (entry.mode !== '100644' || (entry.size !== undefined && entry.size > MAX_REGISTER_BYTES)) throw new PrivateClubError('response', 'Le registre des rôles est invalide ou trop volumineux.');
+    const bytes = await this.#blob(entry.sha, MAX_REGISTER_BYTES);
+    let raw: unknown;
+    try { raw = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); } catch { throw new PrivateClubError('response', 'Le registre des rôles ne contient pas un texte valide.'); }
+    const value = object(raw);
+    fields(value, ['version', 'roles', 'assignments']);
+    if (value.version !== 1) throw new PrivateClubError('response', 'Le format du registre des rôles n’est pas pris en charge.');
+    const roles = roleList(value.roles);
+    const rawAssignments = value.assignments === undefined ? [] : value.assignments;
+    if (!Array.isArray(rawAssignments) || rawAssignments.length > MAX_RECORDS) invalid('Les attributions de rôles dépassent la capacité du registre.');
+    const assignments = rawAssignments.map(rawAssignment => {
+      const assignment = object(rawAssignment);
+      fields(assignment, ['memberId', 'roleIds']);
+      if (!Array.isArray(assignment.roleIds) || assignment.roleIds.length > 50) invalid('Attribuez au maximum 50 rôles à un adhérent.');
+      return { memberId: id(assignment.memberId), roleIds: [...new Set(assignment.roleIds.map(value => id(value)))] };
+    });
+    if (new Set(assignments.map(assignment => assignment.memberId)).size !== assignments.length) invalid('Un adhérent apparaît plusieurs fois dans les attributions de rôles.');
+    return { roles, assignments };
+  }
   async #snapshot(state: GitState): Promise<PrivateClubSnapshot> {
-    const members = memberList(await this.#register(state, PRIVATE_CLUB_MEMBERS_PATH, 'members'));
+    const storedMembers = memberList(await this.#register(state, PRIVATE_CLUB_MEMBERS_PATH, 'members'));
     const documents = list(await this.#register(state, PRIVATE_CLUB_DOCUMENTS_PATH, 'documents'), validatePrivateDocument);
     const diplomas = diplomaList(await this.#register(state, PRIVATE_CLUB_DIPLOMAS_PATH, 'diplomas'));
+    const { roles, assignments } = await this.#rolesRegister(state);
+    const assignedRoles = new Map(assignments.map(assignment => [assignment.memberId, assignment.roleIds]));
+    // Keep the persisted member schema compatible with the member authentication service.
+    // Club roles are assembled only from their dedicated private register.
+    const members = storedMembers.map(member => ({ ...member, roleIds: assignedRoles.get(member.id) || [] }));
     const calendarEvents = calendarEventList(await this.#register(state, PRIVATE_CLUB_CALENDAR_PATH, 'events'));
     const participation = await this.#participationRegister(state);
     validateDiplomaReferences(members, diplomas);
+    validateRoleReferences(members, roles);
     const memberIds = new Set(members.map(member => member.id));
+    if (assignments.some(assignment => !memberIds.has(assignment.memberId))) throw new PrivateClubError('response', 'Un rôle est attribué à un adhérent absent du registre privé.');
     if (participation.registrations.some(registration => !memberIds.has(registration.memberId))) throw new PrivateClubError('response', 'Une inscription est rattachée à un adhérent absent du registre privé.');
     for (const document of documents) {
       if (document.memberId && !memberIds.has(document.memberId)) throw new PrivateClubError('response', 'Un document est rattaché à un adhérent absent du registre.');
       const entry = state.entries.find(item => item.path === document.filePath);
       if (!entry || entry.mode !== '100644' || (entry.size !== undefined && entry.size !== document.size)) throw new PrivateClubError('response', 'Le fichier d’un document est absent ou ne correspond pas à sa fiche.');
     }
-    return { headSha: state.headSha, treeSha: state.treeSha, fileShas: state.fileShas, members, documents, diplomas, calendarEvents, participation };
+    return { headSha: state.headSha, treeSha: state.treeSha, fileShas: state.fileShas, members, documents, diplomas, roles, calendarEvents, participation };
   }
   async load(): Promise<PrivateClubSnapshot> { return this.#snapshot(await this.#state()); }
+  /** Recheck the team source without loading personal dossiers or copying them publicly. */
+  async assertTeamSourceCurrent(snapshot: PrivateClubSnapshot): Promise<void> {
+    const state = await this.#state();
+    this.#expected(snapshot, state, PRIVATE_CLUB_MEMBERS_PATH);
+    this.#expected(snapshot, state, PRIVATE_CLUB_ROLES_PATH);
+  }
   #expected(snapshot: PrivateClubSnapshot, current: GitState, path: string) {
     const previous = snapshot.fileShas[path];
     if (previous !== undefined) sha(previous);
     if ((previous ?? null) !== (current.fileShas[path] ?? null)) throw new PrivateClubError('conflict', 'Le dossier a été modifié depuis son ouverture. Rechargez les données avant d’enregistrer. Votre saisie reste ouverte.');
   }
   #serialize(key: ArrayRegister, values: PrivateMember[] | PrivateDocument[] | PrivateDiploma[] | PrivateCalendarEvent[]): string {
-    const content = JSON.stringify({ version: key === 'members' ? 2 : 1, [key]: values }, null, 2) + '\n';
+    // Role assignments live in roles.json; old member services must never receive this field.
+    const storedValues = key === 'members' ? (values as PrivateMember[]).map(({ roleIds: _roleIds, ...member }) => member) : values;
+    const content = JSON.stringify({ version: key === 'members' ? 2 : 1, [key]: storedValues }, null, 2) + '\n';
     if (new TextEncoder().encode(content).byteLength > MAX_REGISTER_BYTES) invalid('Le registre dépasse 1 Mio. Réduisez les notes ou archivez les données dans un outil adapté.');
+    return content;
+  }
+  #serializeRoles(roles: PrivateRole[], members: PrivateMember[]): string {
+    const catalogue = roleList(roles);
+    validateRoleReferences(members, catalogue);
+    const assignments = members.filter(member => member.roleIds.length).map(member => ({ memberId: member.id, roleIds: member.roleIds }));
+    const content = JSON.stringify({ version: 1, roles: catalogue, assignments }, null, 2) + '\n';
+    if (new TextEncoder().encode(content).byteLength > MAX_REGISTER_BYTES) invalid('Le registre des rôles dépasse 1 Mio. Réduisez les descriptions ou les attributions avant d’enregistrer.');
     return content;
   }
   #serializeParticipation(value: ClubParticipationState): string {
@@ -520,19 +602,25 @@ export class GitHubPrivateClubClient {
       return { sha: commitSha, url: `https://github.com/${PRIVATE_CLUB_REPOSITORY}/commit/${commitSha}` };
     } finally { this.#saving = false; }
   }
-  async saveMember(member: PrivateMember, snapshot: PrivateClubSnapshot, newDiplomas: PrivateDiploma[] = []): Promise<PrivateClubCommit> {
+  async saveMember(member: PrivateMember, snapshot: PrivateClubSnapshot, newDiplomas: PrivateDiploma[] = [], newRoles: PrivateRole[] = []): Promise<PrivateClubCommit> {
     const checked = validatePrivateMember(member);
     const additions = diplomaList(newDiplomas);
-    return this.#save(snapshot, ['members', 'diplomas'], latest => {
+    const roleAdditions = roleList(newRoles);
+    return this.#save(snapshot, ['members', 'diplomas', 'roles'], latest => {
       const updatedAt = new Date().toISOString();
       const next = { ...checked, updatedAt };
       const diplomas = diplomaList([...latest.diplomas, ...additions.map(diploma => ({ ...diploma, updatedAt }))]);
+      const roles = roleList([...latest.roles, ...roleAdditions.map(role => ({ ...role, updatedAt }))]);
       const members = latest.members.some(item => item.id === next.id) ? latest.members.map(item => item.id === next.id ? next : item) : [...latest.members, next];
       memberList(members);
       validateDiplomaReferences(members, diplomas);
+      validateRoleReferences(members, roles);
+      const previousRoles = latest.members.find(item => item.id === next.id)?.roleIds || [];
+      const rolesChanged = roleAdditions.length > 0 || previousRoles.length !== next.roleIds.length || previousRoles.some((roleId, index) => roleId !== next.roleIds[index]);
       return [
         { path: PRIVATE_CLUB_MEMBERS_PATH, content: this.#serialize('members', members) },
         ...(additions.length ? [{ path: PRIVATE_CLUB_DIPLOMAS_PATH, content: this.#serialize('diplomas', diplomas) }] : []),
+        ...(rolesChanged ? [{ path: PRIVATE_CLUB_ROLES_PATH, content: this.#serializeRoles(roles, members) }] : []),
       ];
     });
   }
@@ -589,6 +677,76 @@ export class GitHubPrivateClubClient {
       return [{ path: PRIVATE_CLUB_MEMBERS_PATH, content: this.#serialize('members', members) }];
     }, mode === 'add' ? 'Attribuer des diplômes aux adhérents sélectionnés' : 'Retirer des diplômes aux adhérents sélectionnés');
     return { ...result, changed: updatedMembers > 0, updatedMembers };
+  }
+  async saveRole(role: PrivateRole, snapshot: PrivateClubSnapshot): Promise<PrivateClubCommit> {
+    const checked = validatePrivateRole(role);
+    return this.#save(snapshot, ['roles'], latest => {
+      const next = { ...checked, updatedAt: new Date().toISOString() };
+      const roles = roleList(latest.roles.some(item => item.id === next.id) ? latest.roles.map(item => item.id === next.id ? next : item) : [...latest.roles, next]);
+      validateRoleReferences(latest.members, roles);
+      return [{ path: PRIVATE_CLUB_ROLES_PATH, content: this.#serializeRoles(roles, latest.members) }];
+    }, 'Mettre à jour le catalogue des rôles du club');
+  }
+  /** Roles and every assignment are updated together, without changing access rights. */
+  async deleteRole(roleId: string, snapshot: PrivateClubSnapshot): Promise<PrivateClubCommit> {
+    const checkedId = id(roleId);
+    return this.#save(snapshot, ['roles', 'members'], latest => {
+      if (!latest.roles.some(item => item.id === checkedId)) invalid('Ce rôle n’est plus présent. Rechargez le catalogue.');
+      const roles = latest.roles.filter(item => item.id !== checkedId);
+      const updatedAt = new Date().toISOString();
+      const members = latest.members.map(member => member.roleIds.includes(checkedId) ? { ...member, roleIds: member.roleIds.filter(value => value !== checkedId), updatedAt } : member);
+      validateRoleReferences(members, roles);
+      return [
+        { path: PRIVATE_CLUB_ROLES_PATH, content: this.#serializeRoles(roles, members) },
+        { path: PRIVATE_CLUB_MEMBERS_PATH, content: this.#serialize('members', members) },
+      ];
+    }, 'Supprimer un rôle du club et ses attributions');
+  }
+  async assignRoles(memberIds: string[], roleIds: string[], mode: 'add' | 'remove', snapshot: PrivateClubSnapshot): Promise<PrivateClubAssignmentResult> {
+    if (!Array.isArray(memberIds) || !memberIds.length || memberIds.length > MAX_RECORDS) invalid('Sélectionnez au moins un adhérent du registre.');
+    if (!Array.isArray(roleIds) || !roleIds.length || roleIds.length > 50) invalid('Sélectionnez entre 1 et 50 rôles.');
+    if (mode !== 'add' && mode !== 'remove') invalid('Choisissez une attribution ou un retrait de rôles.');
+    const selectedMembers = new Set(memberIds.map(value => id(value))), selectedRoles = new Set(roleIds.map(value => id(value)));
+    let updatedMembers = 0;
+    const result = await this.#save(snapshot, ['members', 'roles'], latest => {
+      const knownMembers = new Set(latest.members.map(member => member.id)), knownRoles = new Set(latest.roles.map(role => role.id));
+      if ([...selectedMembers].some(memberId => !knownMembers.has(memberId))) invalid('Un adhérent sélectionné est absent du registre. Rechargez les dossiers.');
+      if ([...selectedRoles].some(roleId => !knownRoles.has(roleId))) invalid('Un rôle sélectionné est absent du catalogue. Rechargez les dossiers.');
+      const updatedAt = new Date().toISOString();
+      const members = latest.members.map(member => {
+        if (!selectedMembers.has(member.id)) return member;
+        const nextIds = mode === 'add' ? [...new Set([...member.roleIds, ...selectedRoles])] : member.roleIds.filter(roleId => !selectedRoles.has(roleId));
+        if (nextIds.length === member.roleIds.length && nextIds.every((value, index) => value === member.roleIds[index])) return member;
+        updatedMembers++;
+        return validatePrivateMember({ ...member, roleIds: nextIds, updatedAt });
+      });
+      if (!updatedMembers) return [];
+      validateRoleReferences(members, latest.roles);
+      return [
+        { path: PRIVATE_CLUB_MEMBERS_PATH, content: this.#serialize('members', members) },
+        { path: PRIVATE_CLUB_ROLES_PATH, content: this.#serializeRoles(latest.roles, members) },
+      ];
+    }, mode === 'add' ? 'Attribuer des rôles du club aux adhérents sélectionnés' : 'Retirer des rôles du club aux adhérents sélectionnés');
+    return { ...result, changed: updatedMembers > 0, updatedMembers };
+  }
+  /** Receive the complete catalogue in its display order. Smaller positions appear first. */
+  async reorderRoles(roleIds: string[], snapshot: PrivateClubSnapshot): Promise<PrivateClubCommit> {
+    if (!Array.isArray(roleIds) || roleIds.length > MAX_ROLES) invalid('Choisissez un ordre valide pour le catalogue des rôles.');
+    const orderedIds = roleIds.map(value => id(value));
+    if (new Set(orderedIds).size !== orderedIds.length) invalid('Chaque rôle doit apparaître une seule fois dans l’ordre du catalogue.');
+    return this.#save(snapshot, ['roles'], latest => {
+      const byId = new Map(latest.roles.map(role => [role.id, role]));
+      if (orderedIds.length !== byId.size || orderedIds.some(roleId => !byId.has(roleId))) invalid('L’ordre doit contenir tous les rôles du catalogue. Rechargez les dossiers.');
+      const updatedAt = new Date().toISOString();
+      let changed = false;
+      const roles = orderedIds.map((roleId, order) => {
+        const role = byId.get(roleId)!;
+        if (role.order === order) return role;
+        changed = true;
+        return { ...role, order, updatedAt };
+      });
+      return changed ? [{ path: PRIVATE_CLUB_ROLES_PATH, content: this.#serializeRoles(roleList(roles), latest.members) }] : [];
+    }, 'Réordonner les rôles de l’équipe du club');
   }
   async importMembers(value: PrivateMemberImport, snapshot: PrivateClubSnapshot): Promise<PrivateClubImportResult> {
     const payload = validatePrivateMemberImport(value);
