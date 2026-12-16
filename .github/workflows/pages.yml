@@ -32,9 +32,12 @@ jobs:
         run: npm run typecheck
       - name: Vérifier les accès privés et les diplômes
         run: |
+          node scripts/test-club-participation.mjs
           node scripts/test-github-private-club.mjs
           node scripts/test-github-club-access.mjs
           node scripts/test-member-calendar-service.mjs
+          node scripts/test-member-participation-service.mjs
+          node scripts/test-browser-fetch-binding.mjs
           node scripts/test-github-admin.mjs
       - name: Contrôler les adresses externes des médias
         id: media
