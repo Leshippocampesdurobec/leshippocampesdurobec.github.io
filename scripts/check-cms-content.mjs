@@ -59,6 +59,16 @@ try {
   assert.equal((await readCmsCollection(fixture, 'news'))[0].id, 'stable-slug');
   await writeFile(resolve(content, 'draft.json'), json({ title: 'Exemple', published: false }));
   await assert.rejects(() => readCmsCollection(fixture, 'news'), /brouillons privés/);
+  assert.deepEqual(await readCmsCollection(fixture, 'albums'), [], 'Existing sites need no catalogue migration.');
+  const albumDirectory = resolve(fixture, 'github-pages/content/albums');
+  await mkdir(albumDirectory, { recursive: true });
+  await writeFile(resolve(albumDirectory, 'album.json'), json({ title: '  Album de vérification  ' }));
+  assert.deepEqual(await readCmsCollection(fixture, 'albums'), [{ id: 'album', title: 'Album de vérification' }]);
+  await writeFile(resolve(albumDirectory, 'duplicate.json'), json({ title: 'ALBUM   DE VÉRIFICATION' }));
+  await assert.rejects(() => readCmsCollection(fixture, 'albums'), /album porte déjà ce nom/);
+  await rm(resolve(albumDirectory, 'duplicate.json'));
+  await writeFile(resolve(albumDirectory, 'album.json'), json({ title: 'Album', privateNotes: 'non-public' }));
+  await assert.rejects(() => readCmsCollection(fixture, 'albums'), /champs non pris en charge/);
 
   // Build an isolated copy with real publication fixtures. Nothing is added to the real site.
   const buildProject = resolve(temporary, 'site');
@@ -72,13 +82,15 @@ try {
   const dependencies = process.env.CMS_TEST_NODE_MODULES || resolve(project, 'node_modules');
   assert.ok(existsSync(dependencies), 'Installer les dépendances avant de vérifier le CMS.');
   await symlink(dependencies, resolve(buildProject, 'node_modules'), 'dir');
-  for (const directory of ['public/images/publications', 'github-pages/content/news', 'github-pages/content/photos']) await mkdir(resolve(buildProject, directory), { recursive: true });
+  for (const directory of ['public/images/publications', 'github-pages/content/news', 'github-pages/content/photos', 'github-pages/content/albums']) await mkdir(resolve(buildProject, directory), { recursive: true });
+  await writeFile(resolve(buildProject, 'github-pages/content/albums/qa-album.json'), json({ title: 'Album de vérification' }));
+  await writeFile(resolve(buildProject, 'github-pages/content/albums/qa-empty-album.json'), json({ title: 'Album vide de vérification' }));
   const fixtureImage = '/images/publications/qa-cms-fixture.png';
   await writeFile(resolve(buildProject, 'public', '.' + fixtureImage), png);
   const fixtureNews = { title: 'Actualité de vérification', date: '2026-11-27', excerpt: 'Extrait de vérification.', body: 'Premier paragraphe.\n\nDeuxième paragraphe.', image: fixtureImage, url: 'https://example.org/club', privateNotes: 'fixture-never-published' };
   const newsPath = resolve(buildProject, 'github-pages/content/news/qa-cms-fixture.json');
   await writeFile(newsPath, json(fixtureNews));
-  await writeFile(resolve(buildProject, 'github-pages/content/photos/qa-cms-fixture.json'), json({ title: 'Photo de vérification', alt: 'Une image de test', album: 'Album de vérification', date: '2026-11-27', description: 'Légende de vérification', image: fixtureImage, order: 2, privateNotes: 'fixture-never-published' }));
+  await writeFile(resolve(buildProject, 'github-pages/content/photos/qa-cms-fixture.json'), json({ title: 'Photo de vérification', alt: 'Une image de test', album: '  ALBUM   DE VÉRIFICATION  ', date: '2026-11-27', description: 'Légende de vérification', image: fixtureImage, order: 2, privateNotes: 'fixture-never-published' }));
   const fixtureVideos = [
     { id: 'qa-video-youtube', videoUrl: 'https://youtu.be/A1b2C3d4E5_?si=tracking', expectedUrl: 'https://www.youtube.com/watch?v=A1b2C3d4E5_', image: fixtureImage },
     { id: 'qa-video-vimeo', videoUrl: 'https://player.vimeo.com/video/123456789?h=abc123def4', expectedUrl: 'https://vimeo.com/123456789/abc123def4' },
@@ -92,7 +104,7 @@ try {
   await writeFile(legacyNewsPath, json(legacyNews));
   const legacyPhotosPath = resolve(buildProject, 'github-pages/content/public-media.json');
   const legacyPhotos = JSON.parse(await readFile(legacyPhotosPath, 'utf8'));
-  legacyPhotos.photos.push({ id: 'qa-legacy-fixture', title: 'Photo antérieure conservée', published: true, secureUrl: 'https://res.cloudinary.com/example/image/upload/v1/hippocampes-du-robec/01234567-abcd.jpg', width: 1200, height: 800 });
+  legacyPhotos.photos.push({ id: 'qa-legacy-fixture', title: 'Photo antérieure conservée', album: 'album  de vérification', published: true, secureUrl: 'https://res.cloudinary.com/example/image/upload/v1/hippocampes-du-robec/01234567-abcd.jpg', width: 1200, height: 800 });
   legacyPhotos.photos.push({ id: 'qa-legacy-video', kind: 'video', videoUrl: 'https://cdn.example.org/archive.mp4', title: 'Vidéo externe fictive antérieure', published: true });
   await writeFile(legacyPhotosPath, json(legacyPhotos));
   run(buildProject, 'scripts/build-github-pages.mjs');
@@ -100,11 +112,16 @@ try {
   const published = resolve(buildProject, 'outputs/hippocampes-github-pages/www');
   const newsFeed = JSON.parse(await readFile(resolve(published, 'content/public-club.json'), 'utf8'));
   const photoFeed = JSON.parse(await readFile(resolve(published, 'content/public-media.json'), 'utf8'));
+  const adminContent = JSON.parse(await readFile(resolve(published, 'content/admin-content.json'), 'utf8'));
+  assert.equal(adminContent.albums.find(album => album.id === 'qa-empty-album').data.title, 'Album vide de vérification', 'An empty album must survive the admin fallback snapshot.');
+  assert.ok(!photoFeed.photos.some(photo => photo.album === 'Album vide de vérification'), 'An empty album must not fabricate a public media card.');
+  assert.equal(adminContent.photos.find(photo => photo.id === 'qa-cms-fixture').data.album, '  ALBUM   DE VÉRIFICATION  ', 'Building must not rewrite source media metadata.');
   const article = newsFeed.news.find(item => item.id === 'qa-cms-fixture');
   const photo = photoFeed.photos.find(item => item.id === 'qa-cms-fixture');
   assert.equal(article.body, fixtureNews.body);
   assert.equal(article.image, fixtureImage);
   assert.equal(photo.caption, 'Légende de vérification');
+  assert.equal(photo.album, 'Album de vérification', 'Public gallery uses the catalogue spelling.');
   assert.equal(photo.secureUrl, fixtureImage);
   assert.equal(photo.width, 1);
   assert.equal(photo.height, 1);
@@ -122,7 +139,7 @@ try {
   const legacyVideo = photoFeed.photos.find(item => item.id === 'qa-legacy-video');
   assert.equal(legacyVideo.kind, 'video'); assert.equal(legacyVideo.videoUrl, 'https://cdn.example.org/archive.mp4');
   assert.ok(newsFeed.news.some(item => item.id === 'qa-legacy-fixture'));
-  assert.ok(photoFeed.photos.some(item => item.id === 'qa-legacy-fixture'));
+  assert.equal(photoFeed.photos.find(item => item.id === 'qa-legacy-fixture').album, 'Album de vérification', 'Legacy media retains its identity and resolves to the same album.');
   assert.ok(!('privateNotes' in article) && !('privateNotes' in photo));
   assert.ok(existsSync(resolve(published, 'actualites/qa-cms-fixture/index.html')));
   assert.ok(existsSync(resolve(published, 'photos-videos/index.html')));
@@ -144,7 +161,7 @@ try {
   assert.match(run(buildProject, 'scripts/build-github-pages.mjs', false), /URL HTTPS/);
   await writeFile(newsPath, json({ ...fixtureNews, date: '2026-02-30' }));
   assert.match(run(buildProject, 'scripts/build-github-pages.mjs', false), /date de calendrier invalide/);
-  console.log(JSON.stringify({ ok: true, checks: ['CMS images auto-published without Cloudinary', 'image type/size/path/symlink rejection', 'stable IDs from filenames', 'public-only news/media feed projection', 'YouTube/Vimeo/file/link videos with optional covers', 'legacy photos and external videos preserved', 'gallery route, canonical and sitemap', 'local video files and unsafe URLs rejected', 'impossible date rejection'], fixturesPersisted: false }));
+  console.log(JSON.stringify({ ok: true, checks: ['CMS images auto-published without Cloudinary', 'image type/size/path/symlink rejection', 'stable IDs from filenames', 'empty albums retained in admin without fabricated public media', 'canonical album names without changing source media', 'duplicate album names and unknown metadata rejected', 'public-only news/media feed projection', 'YouTube/Vimeo/file/link videos with optional covers', 'legacy photos and external videos preserved', 'gallery route, canonical and sitemap', 'local video files and unsafe URLs rejected', 'impossible date rejection'], fixturesPersisted: false }));
 } finally {
   await rm(temporary, { recursive: true, force: true });
 }

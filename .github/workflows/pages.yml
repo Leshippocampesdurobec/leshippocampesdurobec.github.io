@@ -44,6 +44,7 @@ jobs:
           node scripts/test-member-participation-service.mjs
           node scripts/test-browser-fetch-binding.mjs
           node scripts/test-github-admin.mjs
+          node scripts/test-admin-albums.mjs
       - name: Contrôler les adresses externes des médias
         id: media
         run: node scripts/check-pages-media-config.mjs

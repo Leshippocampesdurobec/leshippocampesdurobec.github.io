@@ -67,12 +67,17 @@ Les liens **Voir le site** et **Retour au site** ouvrent toujours le site public
 ## Photos et vidéos
 
 La page [Photos & vidéos](https://leshippocampesdurobec.github.io/photos-videos/)
-est gérée par **Photos et albums** dans l’administration : albums, titres,
-légendes, ordre, photos et liens vidéo. Les vidéos restent chez leur hébergeur
+est gérée par la rubrique **Photos & vidéos** dans l’administration. Choisissez
+**Créer un album**, donnez-lui un nom, puis ajoutez des photos ou des vidéos dans
+sa fiche. Les titres, légendes et l’ordre des médias se modifient dans cet album.
+Un album vide reste visible dans l’administration, sans apparaître sur le site
+public tant qu’il ne contient aucun média. Les images déjà présentes sur le site
+restent disponibles séparément pour les réutiliser dans un album ou une actualité.
+Les noms d’album sont comparés sans distinction de casse ou d’espaces multiples.
+Les vidéos restent chez leur hébergeur
 (YouTube, Vimeo, MP4/WebM externe ou lien HTTPS). Aucun fichier vidéo n’est
 ajouté à GitHub Pages et les lecteurs ne se chargent qu’après un clic.
-Les cinq albums historiques restent accessibles depuis une section Archives ;
-leurs anciennes pages ne deviennent pas des fiches de la nouvelle photothèque.
+Les archives du blog restent dans la rubrique Archives, indépendante de cette galerie.
 
 ## Trois profils d’accès
 
