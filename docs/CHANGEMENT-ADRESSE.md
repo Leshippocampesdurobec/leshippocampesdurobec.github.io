@@ -1,8 +1,10 @@
 # Changement de l’adresse du site du club
 
-## Cible préparée
+## Migration réalisée le 16 décembre 2026
 
-Le compte et le dépôt existants sont renommés. Le contenu, les fichiers et l’historique Git sont conservés.
+Le compte et le dépôt existants ont été renommés. Le contenu, les fichiers et l’historique Git sont conservés. Le [site à sa nouvelle adresse](https://leshippocampesdurobec.github.io/) est actif depuis le **16 décembre 2026**.
+
+La [PR nº 6](https://github.com/Leshippocampesdurobec/leshippocampesdurobec.github.io/pull/6) a été fusionnée au commit `b00cc732532c205b7717880d0373ead0e980fd1a`. Le [déploiement GitHub Pages associé](https://github.com/Leshippocampesdurobec/leshippocampesdurobec.github.io/actions/runs/49834195833) a réussi. L’accueil et l’écran d’accès protégé de l’administration ont été vérifiés en ligne ; cette vérification ne constitue pas un essai d’enregistrement authentifié dans les formulaires privés.
 
 | Élément | Avant | Après |
 | --- | --- | --- |
@@ -12,21 +14,23 @@ Le compte et le dépôt existants sont renommés. Le contenu, les fichiers et l�
 | Administration | `https://durstyone.github.io/Hippocampes/admin/` | `https://leshippocampesdurobec.github.io/admin/` |
 | Dépôt privé | `Durstyone/Hippocampes-prive` | `Leshippocampesdurobec/Hippocampes-prive` |
 
-Le nom du compte doit être disponible. Pour obtenir l’adresse sans `/Hippocampes/`, GitHub exige le nom de dépôt `leshippocampesdurobec.github.io`. Ce nom en `.github.io` est l’adresse fournie par GitHub Pages : le champ **Custom domain** reste vide.
+Le dépôt public a été renommé `leshippocampesdurobec.github.io` pour publier à la racine, sans `/Hippocampes/`. Ce nom en `.github.io` est l’adresse fournie par GitHub Pages : le champ **Custom domain** reste vide.
 
-## Ordre des opérations
+## Opérations réalisées
 
-1. Préparer et vérifier ensemble les changements de configuration, des trois clients d’administration, des liens et des contrôles. Les clients refusent les redirections d’API : leur destination doit correspondre au nouveau propriétaire.
-2. Se connecter au compte du club `Durstyone`, puis ouvrir **Settings → Account → Change username**. Vérifier la disponibilité de `Leshippocampesdurobec` et lire les conséquences affichées par GitHub avant de valider le renommage. Ce changement concerne le compte entier, dont son dépôt privé.
-3. Dans les paramètres du dépôt public existant **Hippocampes**, remplacer **Repository name** par `leshippocampesdurobec.github.io`. Le dépôt privé conserve son nom **Hippocampes-prive** et sa visibilité privée.
-4. Appliquer la version préparée sur la branche **main** du dépôt renommé. Conserver **Settings → Pages → Source : GitHub Actions**. Le workflow de cette version n’autorise la construction et le déploiement que dans le dépôt cible.
-5. Lancer **Actions → Publier le site du club sur GitHub Pages → Run workflow** si aucun déploiement n’est parti après les renommages. Vérifier que le travail **deploy** réussit.
-6. Vérifier l’accueil, une page d’archive, l’agenda, les documents, les images et le retour depuis `/admin/`. Vérifier ensuite les autorisations GitHub sur le dépôt public renommé et le dépôt privé.
-7. Contrôler l’accès de Pages CMS au dépôt renommé. Mettre à jour les liens diffusés par le club ainsi que les éventuels clones locaux.
+1. La configuration, les trois clients d’administration, les liens et les contrôles ont été adaptés à la nouvelle adresse. Les clients refusent toujours les redirections d’API et ciblent le nouveau propriétaire.
+2. Le compte du club **Durstyone** a été renommé **Leshippocampesdurobec**. Ce changement concerne le compte entier, dont son dépôt privé.
+3. Le dépôt public existant **Hippocampes** a été renommé **leshippocampesdurobec.github.io**. Le dépôt privé conserve son nom **Hippocampes-prive** et sa visibilité privée.
+4. La version a été fusionnée sur **main** puis publiée avec **GitHub Actions**. Le workflow n’autorise la construction et le déploiement que dans le dépôt du club renommé.
+5. La réussite du déploiement, l’accueil et l’écran d’accès protégé de `/admin/` ont été contrôlés à la nouvelle adresse.
 
-Les redirections des dépôts GitHub ne garantissent pas la redirection de l’ancien site GitHub Pages. Prévenir les utilisateurs du changement d’adresse après vérification du nouveau site.
+## Utilisation après la migration
 
-## Validation locale
+- Mettre à jour les liens diffusés par le club et les éventuels clones locaux. Les redirections des dépôts GitHub ne garantissent pas la redirection de l’ancien site GitHub Pages.
+- Utiliser l’[administration intégrée](https://leshippocampesdurobec.github.io/admin/) pour la gestion courante avec les accès GitHub autorisés.
+- Pages CMS reste configuré, mais son autorisation sur le dépôt renommé n’a pas été recontrôlée. La vérifier lors de sa prochaine utilisation.
+
+## Validation locale des prochaines évolutions
 
 Avec les dépendances du `package-lock.json` installées :
 
@@ -39,7 +43,7 @@ npm run build
 npm run check
 ```
 
-La configuration cible utilise `basePath: "/"`, `siteUrl: "https://leshippocampesdurobec.github.io/"` et `domain: ""`. Le workflow reprend l’URL effective de GitHub Pages pour le sitemap et les métadonnées.
+La configuration active utilise `basePath: "/"`, `siteUrl: "https://leshippocampesdurobec.github.io/"` et `domain: ""`. Le workflow reprend l’URL effective de GitHub Pages pour le sitemap et les métadonnées.
 
 ## Sources GitHub
 

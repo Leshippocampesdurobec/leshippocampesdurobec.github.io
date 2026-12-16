@@ -1,8 +1,10 @@
 # Publier le site du club sur GitHub Pages
 
-Cette cible publie la vitrine, les actualités publiques et les archives déjà reprises du blog. À la demande du club, **les 123 fichiers d’images récupérés sont provisoirement hébergés avec le site sur GitHub Pages**, soit 8 534 026 octets (environ 8,53 Mo). Cloudinary n’est pas nécessaire pour cette publication.
+Le site publie la vitrine, les actualités publiques et les archives déjà reprises du blog. À la demande du club, **les 123 fichiers d’images récupérés sont provisoirement hébergés avec le site sur GitHub Pages**, soit 8 534 026 octets (environ 8,53 Mo). Cloudinary n’est pas nécessaire pour cette publication.
 
-Le dépôt public est **Leshippocampesdurobec/leshippocampesdurobec.github.io**, avec **GitHub Actions** comme source Pages. La nouvelle adresse cible du site est `https://leshippocampesdurobec.github.io/`. Ce compte et ce dépôt sont réservés au club.
+Le dépôt public est **Leshippocampesdurobec/leshippocampesdurobec.github.io**, avec **GitHub Actions** comme source Pages. Le [site à sa nouvelle adresse](https://leshippocampesdurobec.github.io/) est actif depuis le **16 décembre 2026**. Ce compte et ce dépôt sont réservés au club.
+
+La migration du compte et du dépôt est réalisée. La [PR nº 6](https://github.com/Leshippocampesdurobec/leshippocampesdurobec.github.io/pull/6) a été fusionnée et son [déploiement GitHub Pages](https://github.com/Leshippocampesdurobec/leshippocampesdurobec.github.io/actions/runs/49834195833) a réussi. L’accueil et l’écran d’accès protégé de l’administration ont été vérifiés en ligne. Le [compte rendu de migration](CHANGEMENT-ADRESSE.md) précise les opérations et les vérifications réalisées.
 
 ## Ce qui fonctionne sur Pages
 
@@ -106,7 +108,7 @@ Les pages d’archives, d’actualités et `/agenda/` disposent de fichiers HTML
 - La présentation, les coordonnées, les horaires, l’agenda, les cartes historiques et la FAQ utilisent `github-pages/content/site-settings.json`.
 - Les anciens fichiers `public-club.json` et `public-media.json` restent pris en charge. Les identifiants des nouvelles entrées viennent du nom de fichier ; le renommage est désactivé dans l’éditeur pour préserver les liens.
 
-Le [guide d’administration](ADMINISTRATION.md) décrit l’usage quotidien et les permissions approuvées. Pages CMS avait été activé le 28 novembre 2026 sur le dépôt du club. Après le changement de nom, vérifier son autorisation sur leshippocampesdurobec.github.io. Les images du calendrier et des trois récits d’accueil sont sélectionnables dans la bibliothèque `public/images/publications/` ; leurs originaux restent conservés pour les archives.
+Le [guide d’administration](ADMINISTRATION.md) décrit l’usage quotidien et les permissions approuvées. Pages CMS avait été activé le 28 novembre 2026 sur le dépôt du club. Son autorisation sur le dépôt renommé n’a pas été recontrôlée ; la vérifier lors de sa prochaine utilisation. Les images du calendrier et des trois récits d’accueil sont sélectionnables dans la bibliothèque `public/images/publications/` ; leurs originaux restent conservés pour les archives.
 
 ### Calendrier de saison
 
