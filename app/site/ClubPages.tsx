@@ -6,6 +6,7 @@ import { clubPortalUrl, mediaUrl, siteUrl } from '../../lib/site-delivery';
 import { publicSiteSettings as settings } from '../../lib/public-site-content';
 import archiveHome from './archive-links.json';
 import { PublicHeader, PublicFooter } from './PublicLayout';
+import OutingsSection from './OutingsSection';
 import { validatePublicDocument, type PublicDocument } from '../../lib/public-documents.mjs';
 import './club-pages.css';
 import '../documents/documents.css';
@@ -193,7 +194,8 @@ export function ActivitiesPage() {
 
       <section className="cp-outings" id="sorties" aria-labelledby="outings-title">
         <div className="cp-container"><div className="cp-outings-heading"><div><p className="cp-kicker">EXPLORER & PARTAGER</p><h2 id="outings-title">L’appel du large.<br/><em>Et le plaisir d’être ensemble.</em></h2></div><p>Fosses, mer et voyages : on se retrouve aussi loin du bord de la piscine.</p></div>
-          <div className="cp-outings-grid"><figure className="cp-outing-main"><img src={mediaUrl('/images/sortie-en-mer.jpg')} alt="Des plongeurs des Hippocampes du Robec équipés sur un bateau à Marseille." width="800" height="600" loading="lazy"/><figcaption>Sur le bateau · Marseille, 2010</figcaption></figure><div className="cp-outings-copy"><p>Le club organise des sorties en fosse, des plongées en milieu naturel et des voyages. Les archives racontent des moments à Marseille, à Némo et à Todi, entre apprentissage, découverte et convivialité.</p><p>Les projets et les dates se précisent au fil de la saison. Retrouvez les prochaines sorties dans l’agenda du club.</p><div className="cp-inline-links"><a className="cp-text-link" href={siteUrl('/agenda/')}>Voir les prochaines sorties</a><a className="cp-text-link" href={siteUrl('/archives?type=album')}>Parcourir les albums</a></div><figure className="cp-outing-small"><img src={mediaUrl('/images/sortie-nemo-2026.jpg')} alt="Le groupe des Hippocampes du Robec devant un petit sous-marin jaune lors de la sortie Némo et Todi." width="1600" height="1200" loading="lazy"/><figcaption>Todi & Némo · mars 2026</figcaption></figure></div></div>
+          <div className="cp-outings-grid"><figure className="cp-outing-main"><img src={mediaUrl('/images/sortie-en-mer.jpg')} alt="Des plongeurs des Hippocampes du Robec équipés sur un bateau à Marseille." width="800" height="600" loading="lazy"/><figcaption>Sur le bateau · Marseille, 2010</figcaption></figure><div className="cp-outings-copy"><p>Le club organise des sorties en fosse, des plongées en milieu naturel et des voyages. Les archives racontent des moments à Marseille, à Némo et à Todi, entre apprentissage, découverte et convivialité.</p><p>Les prochaines sorties et les inscriptions sont regroupées ci-dessous. Les rendez-vous réservés au club apparaissent après connexion à votre compte membre.</p><div className="cp-inline-links"><a className="cp-text-link" href="#prochaines-sorties">Voir les prochaines sorties</a><a className="cp-text-link" href={siteUrl('/archives?type=album')}>Parcourir les albums</a></div><figure className="cp-outing-small"><img src={mediaUrl('/images/sortie-nemo-2026.jpg')} alt="Le groupe des Hippocampes du Robec devant un petit sous-marin jaune lors de la sortie Némo et Todi." width="1600" height="1200" loading="lazy"/><figcaption>Todi & Némo · mars 2026</figcaption></figure></div></div>
+          <OutingsSection />
         </div>
       </section>
 

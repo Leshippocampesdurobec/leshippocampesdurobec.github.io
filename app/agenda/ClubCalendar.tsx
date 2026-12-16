@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CalendarDays, CalendarRange, Check, ChevronLeft, ChevronRight, Clock3, Download, ExternalLink, List, LoaderCircle, Mail, MapPin, Search, SlidersHorizontal, Waves, X } from 'lucide-react';
 import { buildEventCalendar, buildEventsCalendar, type PublicEvent, type PublicSiteSettings } from '../../lib/public-site-content';
 import type { CalendarScope, PrivateCalendarScope } from '../../lib/calendar-access';
@@ -101,14 +101,15 @@ function EventRow({ event, open }: { event: PublicEvent; open: (event: PublicEve
   </button>;
 }
 
-export default function ClubCalendar({ settings, scope = 'public', onPrivateExport, exportDisabled = false }: {
+export default function ClubCalendar({ settings, scope = 'public', onPrivateExport, exportDisabled = false, renderEventParticipation }: {
   settings: PublicSiteSettings;
   scope?: CalendarScope;
   onPrivateExport?: (scope: PrivateCalendarScope, selection: { from?: string; to?: string; eventId?: string }) => Promise<string>;
   exportDisabled?: boolean;
+  renderEventParticipation?: (event: PublicEvent) => ReactNode;
 }) {
-  const scopeLabel = { public: 'Public', cordir: 'Cordir', training: 'Entraînement' }[scope];
-  const filenamePrefix = scope === 'public' ? 'hippocampes' : `hippocampes-${scope}`;
+  const scopeLabel = { public: 'Public', members: 'Membres', cordir: 'CODIR', training: 'Entraînement' }[scope];
+  const filenamePrefix = { public: 'hippocampes', members: 'hippocampes-membres', cordir: 'hippocampes-codir', training: 'hippocampes-training' }[scope];
   const [today, setToday] = useState(todayInParis);
   const datedEvents = useMemo(() => settings.events.filter(event => event.date).sort(compareEvents), [settings.events]);
   const firstEventDate = datedEvents[0]?.date;
@@ -132,6 +133,12 @@ export default function ClubCalendar({ settings, scope = 'public', onPrivateExpo
   const [activeCategories, setActiveCategories] = useState<Category[]>(ALL_CATEGORIES);
   const [query, setQuery] = useState('');
   const [selection, setSelection] = useState<Selection | null>(null);
+  const [requestedEventId] = useState(() => {
+    const value = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('event') : null;
+    return value && value.length <= 200 ? value : '';
+  });
+  const requestedEventResolved = useRef(false);
+  const [linkNotice, setLinkNotice] = useState('');
   const [exportNotice, setExportNotice] = useState('');
   const [exporting, setExporting] = useState(false);
   const [exportFailed, setExportFailed] = useState(false);
@@ -200,6 +207,16 @@ export default function ClubCalendar({ settings, scope = 'public', onPrivateExpo
   }, [settings.events]);
 
   useEffect(() => {
+    if (!requestedEventId || requestedEventResolved.current) return;
+    requestedEventResolved.current = true;
+    const event = settings.events.find(item => item.id === requestedEventId);
+    if (!event) { setLinkNotice('Ce rendez-vous n’est pas disponible dans cet agenda.'); return; }
+    if (event.date) setMonth(event.date.slice(0, 7));
+    returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setSelection({ kind: 'event', event });
+  }, [requestedEventId, settings.events]);
+
+  useEffect(() => {
     if (!dialogOpen) return;
     const dialog = dialogRef.current;
     if (!dialog) return;
@@ -251,6 +268,7 @@ export default function ClubCalendar({ settings, scope = 'public', onPrivateExpo
   }
 
   return <section className="club-calendar" aria-label={`Agenda ${scopeLabel}, saison ${settings.season.name}`}>
+    {linkNotice && <div className="calendar-link-notice" role="status"><p>{linkNotice}</p><button type="button" aria-label="Fermer le message" onClick={() => setLinkNotice('')}><X size={17} aria-hidden="true" /></button></div>}
     <div className="calendar-workspace">
       <aside className="calendar-sidebar" aria-label="Filtres et informations du calendrier">
         <div className="calendar-sidebar-heading"><CalendarDays size={20} /><span>Agenda {scopeLabel}<small>{settings.season.name}</small></span></div>
@@ -329,6 +347,7 @@ export default function ClubCalendar({ settings, scope = 'public', onPrivateExpo
           <p className="calendar-dialog-description">{selection.event.description}</p>
           {selection.event.status === 'tentative' && <p className="calendar-dialog-warning">Cette date reste à confirmer par le club. Vérifiez le programme avant de prévoir votre déplacement.</p>}
           {!selection.event.date && <p className="calendar-dialog-warning">Ce créneau indique les horaires habituels. Il ne confirme pas une séance à une date précise : la présence des encadrants et les fermetures peuvent modifier le programme.</p>}
+          {selection.event.calendarCategory !== 'ferie' && selection.event.date && (selection.event.endDate || selection.event.date) >= today && renderEventParticipation && <div className="calendar-event-participation">{renderEventParticipation(selection.event)}</div>}
           <div className="calendar-dialog-actions">{selection.event.date && <button className="calendar-primary-button" disabled={exporting || exportDisabled} onClick={() => void exportEvents([selection.event], `${filenamePrefix}-${selection.event.id}.ics`, 'du rendez-vous', true, { eventId: selection.event.id })}>{exporting ? <LoaderCircle size={16} className="agenda-loading-icon"/> : <Download size={16} />} Ajouter à mon agenda (.ics)</button>}<a className="calendar-outline-button" href={`mailto:${settings.contact.email}?subject=${encodeURIComponent(selection.event.contactSubject || selection.event.title)}`}><Mail size={16} /> Contacter le club</a></div>
           {selection.event.date && <p className="calendar-ics-hint">Fichier à importer dans Google Agenda, Apple Calendrier ou Outlook. Les mises à jour du programme ne sont pas synchronisées automatiquement.</p>}
           {selection.event.sourceUrl && <a className="calendar-source-link" href={selection.event.sourceUrl} target="_blank" rel="noopener noreferrer">Consulter la publication du club <ExternalLink size={13} /><span className="calendar-sr-only"> (nouvel onglet)</span></a>}

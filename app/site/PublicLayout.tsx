@@ -1,12 +1,13 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { Mail, Menu, Settings, X } from 'lucide-react';
+import { Mail, Menu, Users, X } from 'lucide-react';
 import { publicSiteSettings as settings } from '../../lib/public-site-content';
 import { mediaUrl, siteUrl } from '../../lib/site-delivery';
+import { useMemberSession } from '../members/MemberSessionProvider';
 import './site.css';
 
-type PublicSection = 'club' | 'activities' | 'agenda' | 'news' | 'media' | 'archives' | 'documents';
+type PublicSection = 'club' | 'activities' | 'agenda' | 'news' | 'media' | 'archives' | 'documents' | 'members';
 const BLOG_URL = 'https://les-hippocampes-du-robec.over-blog.com/';
 const PUBLIC_LINKS: { id: PublicSection; label: string; path: string }[] = [
   { id: 'club', label: 'Le club', path: '/le-club/' },
@@ -26,6 +27,7 @@ function PublicBrand({ light = false }: { light?: boolean }) {
 }
 
 export function PublicHeader({ current }: { current?: PublicSection }) {
+  const { session } = useMemberSession();
   const [menuOpen, setMenuOpen] = useState(false);
   const navigationId = useId();
   const navigationRef = useRef<HTMLElement>(null);
@@ -62,7 +64,7 @@ export function PublicHeader({ current }: { current?: PublicSection }) {
         {PUBLIC_LINKS.map(link => <a key={link.id} href={siteUrl(link.path)} aria-current={current === link.id ? 'page' : undefined} onClick={() => setMenuOpen(false)}>{link.label}</a>)}
       </nav>
       <div className="site-header-actions">
-        <a className="site-member-link" href={siteUrl('/admin/')}><Settings size={17} aria-hidden="true" /><span>Administration</span></a>
+        <a className="site-member-link" href={siteUrl('/membres/')} aria-current={current === 'members' ? 'page' : undefined}><Users size={17} aria-hidden="true" /><span>{session ? 'Mon espace' : 'Espace membre'}</span></a>
         <button ref={toggleRef} type="button" className="site-menu-toggle" aria-expanded={menuOpen} aria-controls={navigationId} aria-label={menuOpen ? 'Fermer le menu' : 'Ouvrir le menu'} onClick={toggleMenu}>{menuOpen ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}</button>
       </div>
     </div>
@@ -76,6 +78,7 @@ export function PublicFooter({ onPrivacy, onSources }: { onPrivacy?: () => void;
         <div><PublicBrand light /><p>Plonger. Partager. Se retrouver.</p></div>
         <nav aria-label="Liens de pied de page">
           {PUBLIC_LINKS.map(link => <a key={link.id} href={siteUrl(link.path)}>{link.label}</a>)}
+          <a href={siteUrl('/membres/')}>Espace membre</a>
           <a href={siteUrl('/admin/')}>Administration du site</a>
           <a href={BLOG_URL} target="_blank" rel="noopener noreferrer" aria-label="Le blog d’origine (nouvel onglet)">Le blog d’origine</a>
         </nav>

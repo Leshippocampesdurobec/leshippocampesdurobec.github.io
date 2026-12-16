@@ -199,7 +199,7 @@ export class GitHubAdminClient {
     const trimmed = token.trim();
     if (!/^(?:github_pat_[A-Za-z0-9_]{20,250}|ghp_[A-Za-z0-9]{30,255})$/.test(trimmed)) invalid('Utilisez un jeton GitHub personnel valide autorisé sur le site et le dépôt privé du club. Le propriétaire peut le limiter à ces deux dépôts ; les administrateurs collaborateurs utilisent un jeton classique.');
     this.#token = trimmed;
-    this.#fetch = fetcher;
+    this.#fetch = fetcher.bind(globalThis);
   }
 
   destroy() { this.#token = ''; this.#controller.abort(); }
@@ -215,7 +215,7 @@ export class GitHubAdminClient {
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
     } catch {
-      throw new GitHubAdminError('network', this.#controller.signal.aborted ? 'La connexion a été fermée. Vos modifications restent dans le formulaire.' : 'GitHub est momentanément inaccessible. Vos modifications restent dans le formulaire ; réessayez sans fermer cette page.');
+      throw new GitHubAdminError('network', this.#controller.signal.aborted ? 'La connexion a été fermée. Vos modifications restent dans le formulaire.' : 'Le navigateur n’a pas pu contacter l’API GitHub. Vérifiez la connexion puis réessayez ; vos modifications non enregistrées restent dans le formulaire.');
     }
     if (!response.ok) {
       if (response.status === 401) throw new GitHubAdminError('authentication', 'Le jeton GitHub est invalide ou a expiré. Reconnectez-vous ; vos modifications restent dans le formulaire.');

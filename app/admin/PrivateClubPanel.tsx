@@ -17,6 +17,7 @@ type PrivateContextValue = {
   connect: (token: string) => Promise<void>;
   disconnect: () => void;
   reload: () => Promise<boolean>;
+  readSnapshot: () => Promise<PrivateClubSnapshot | null>;
   run: (operation: PrivateOperation, message: string) => Promise<boolean>;
   download: (document: PrivateDocument) => Promise<void>;
   clearMessages: () => void;
@@ -87,17 +88,18 @@ export function PrivateClubProvider({ children }: { children: ReactNode }) {
     disconnect(); setError(message);
     return true;
   }
-  async function reload() {
-    if (lock.current || !client.current) return false;
+  async function readSnapshot() {
+    if (lock.current || !client.current) return null;
     const api = client.current; const currentGeneration = generation.current;
     lock.current = true; setBusy(true); setError('');
     try {
       const current = await api.load();
-      if (currentGeneration !== generation.current) return false;
-      setSnapshot(current); setNotice('Les dossiers privés ont été actualisés.'); return true;
-    } catch (failure) { if (currentGeneration === generation.current && !rejectPrivateSession(failure)) setError(errorText(failure)); return false; }
+      if (currentGeneration !== generation.current) return null;
+      setSnapshot(current); setNotice('Les dossiers privés ont été actualisés.'); return current;
+    } catch (failure) { if (currentGeneration === generation.current && !rejectPrivateSession(failure)) setError(errorText(failure)); return null; }
     finally { if (currentGeneration === generation.current) { lock.current = false; setBusy(false); } }
   }
+  async function reload() { return Boolean(await readSnapshot()); }
   async function run(operation: PrivateOperation, message: string) {
     if (lock.current || !client.current) return false;
     const api = client.current; const currentGeneration = generation.current;
@@ -122,7 +124,7 @@ export function PrivateClubProvider({ children }: { children: ReactNode }) {
     } catch (failure) { if (currentGeneration === generation.current && !rejectPrivateSession(failure)) setError(errorText(failure)); }
     finally { if (currentGeneration === generation.current) { lock.current = false; setBusy(false); } }
   }
-  return <PrivateClubContext.Provider value={{ connected: !!snapshot && !!client.current, connecting, busy, snapshot, identity, error, notice, revision, connect, disconnect, reload, run, download, clearMessages: () => { setError(''); setNotice(''); } }}>{children}</PrivateClubContext.Provider>;
+  return <PrivateClubContext.Provider value={{ connected: !!snapshot && !!client.current, connecting, busy, snapshot, identity, error, notice, revision, connect, disconnect, reload, readSnapshot, run, download, clearMessages: () => { setError(''); setNotice(''); } }}>{children}</PrivateClubContext.Provider>;
 }
 
 export function usePrivateClub() {
@@ -214,20 +216,21 @@ function MemberCalendarAccessFields({ value, diplomas, onChange }: { value: Priv
   const trainers = diplomas.filter(diploma => diploma.grantsTrainingAccess && value.diplomaIds.includes(diploma.id));
   const linkedAccount = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.calendarUserId);
   return <section className="adm-section pvc-calendar-access-section">
-    <h3>Accès aux agendas privés</h3>
+    <h3>Compte membre et autorisations</h3>
     <p className="pvc-access-preparation"><LockKeyhole size={17}/><span>Ces réglages préparent les droits du compte membre. La connexion membre doit être activée pour qu’ils soient utilisables.</span></p>
     <Field label="Identifiant du compte membre" hint="Identifiant unique (UUID) fourni par le service de connexion pour ce membre. Saisir une adresse email ici ne crée pas de compte et ne vérifie pas son identité.">
       <input autoComplete="off" spellCheck={false} value={value.calendarUserId} maxLength={80} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" onChange={event => { const id = event.target.value.trim(); onChange({ ...value, calendarUserId: id, calendarEnabled: id ? value.calendarEnabled : false }); }}/>
     </Field>
     {value.calendarUserId && !linkedAccount && <p className="pvc-field-warning">Renseignez l’identifiant UUID du compte, sans adresse email.</p>}
-    <label className="pvc-check pvc-check-box"><input type="checkbox" checked={value.calendarEnabled} disabled={!linkedAccount && !value.calendarEnabled} onChange={event => onChange({ ...value, calendarEnabled: event.target.checked })}/><span>Activer les droits de ce compte sur les agendas privés</span></label>
+    <label className="pvc-check pvc-check-box"><input type="checkbox" checked={value.calendarEnabled} disabled={!linkedAccount && !value.calendarEnabled} onChange={event => onChange({ ...value, calendarEnabled: event.target.checked })}/><span>Activer l’espace membre, les sorties et les inscriptions</span></label>
     {!linkedAccount && <p className="adm-form-note">Associez d’abord le compte membre vérifié pour activer ses droits.</p>}
-    <label className="pvc-check pvc-check-box"><input type="checkbox" checked={value.calendarCordir} onChange={event => onChange({ ...value, calendarCordir: event.target.checked })}/><span>Autoriser l’agenda Cordir</span></label>
-    <div className="pvc-calendar-rights" aria-label="Droits préparés pour les agendas">
-      <div><strong>Cordir</strong><span className={'pvc-right-status' + (access.cordir ? ' pvc-right-enabled' : '')}>{access.cordir ? 'Droit préparé' : 'Non autorisé'}</span><p>{value.calendarCordir ? 'Autorisation prévue lorsque le compte est associé, activé et la fiche non archivée.' : 'L’administrateur choisit explicitement les membres autorisés.'}</p></div>
+    <label className="pvc-check pvc-check-box"><input type="checkbox" checked={value.calendarCordir} onChange={event => onChange({ ...value, calendarCordir: event.target.checked })}/><span>Autoriser l’agenda CODIR</span></label>
+    <div className="pvc-calendar-rights" aria-label="Droits préparés pour le membre">
+      <div><strong>Membre du club</strong><span className={'pvc-right-status' + (access.members ? ' pvc-right-enabled' : '')}>{access.members ? 'Droit préparé' : 'Non activé'}</span><p>Sorties du club, agenda Membres, inscriptions et consultation de son propre suivi.</p></div>
+      <div><strong>CODIR</strong><span className={'pvc-right-status' + (access.cordir ? ' pvc-right-enabled' : '')}>{access.cordir ? 'Droit préparé' : 'Non autorisé'}</span><p>{value.calendarCordir ? 'Autorisation prévue lorsque le compte est associé, activé et la fiche non archivée.' : 'L’administrateur choisit explicitement les membres autorisés.'}</p></div>
       <div><strong>Entraînement</strong><span className={'pvc-right-status' + (access.training ? ' pvc-right-enabled' : '')}>{access.training ? 'Droit préparé' : 'Non autorisé'}</span><p>{trainers.length ? 'Diplôme' + (trainers.length > 1 ? 's ouvrant' : ' ouvrant') + ' cet accès : ' + trainers.map(diploma => diploma.name).join(', ') + '.' : 'Aucun diplôme ouvrant cet accès n’est attribué à cette fiche.'}</p></div>
     </div>
-    <p className="adm-form-note">L’accès Entraînement découle des diplômes cochés. La fonction associative ne donne aucun droit de connexion. Une fiche archivée ne donne accès à aucun agenda privé.</p>
+    <p className="adm-form-note">L’accès Entraînement découle des diplômes cochés. La fonction associative ne donne aucun droit de connexion. Une fiche archivée ne donne accès à aucun espace membre. Ces autorisations ne donnent jamais accès à l’administration.</p>
   </section>;
 }
 
@@ -316,7 +319,7 @@ export function PrivateMembersPanel({ season }: { season: string }) {
   }
   async function archive(member: PrivateMember) {
     const action = member.archived ? 'rétablir' : 'archiver';
-    if (!window.confirm('Voulez-vous ' + action + ' la fiche de ' + memberName(member) + ' ? ' + (member.archived ? '' : 'Elle restera consultable dans les archives et ses droits aux agendas privés seront désactivés.'))) return;
+    if (!window.confirm('Voulez-vous ' + action + ' la fiche de ' + memberName(member) + ' ? ' + (member.archived ? '' : 'Elle restera consultable dans les archives et ses droits à l’espace membre seront désactivés.'))) return;
     await context.run(client => client.archiveMember(member.id, !member.archived, snapshot), member.archived ? 'Fiche rétablie dans les adhérents.' : 'Fiche archivée. Elle peut être rétablie à tout moment.');
   }
   function exportMembers() {

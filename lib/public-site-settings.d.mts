@@ -43,4 +43,4 @@ export function buildEventCalendar(event: PublicEvent, now?: Date): string;
 export function buildEventsCalendar(events: PublicEvent[], now?: Date): string;
 
 /** Server-side export after audience authorization. */
-export function buildPrivateEventsCalendar(events: (PublicEvent & { audience: 'cordir' | 'training' })[], now?: Date): string;
+export function buildPrivateEventsCalendar(events: (PublicEvent & { audience: 'members' | 'cordir' | 'training' })[], now?: Date): string;

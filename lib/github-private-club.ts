@@ -1,4 +1,10 @@
 import { validateCalendarEventFields, type PublicEvent } from './public-site-settings.mjs';
+import {
+  PRIVATE_CLUB_PARTICIPATION_PATH, MAX_PARTICIPATION_BYTES, emptyClubParticipation, validateClubParticipation,
+  validateParticipationSettings, saveParticipationSettings as updateParticipationSettings, addParticipationPayment, reverseParticipationPayment,
+  type ClubParticipationState, type ParticipationSettings, type AddPaymentInput, type ReversePaymentInput, type ParticipationMutation,
+} from './club-participation.ts';
+export { PRIVATE_CLUB_PARTICIPATION_PATH } from './club-participation.ts';
 
 /** Private club data never belongs in the public website repository or export. */
 export const PRIVATE_CLUB_REPOSITORY = 'Leshippocampesdurobec/Hippocampes-prive';
@@ -12,8 +18,9 @@ export const PRIVATE_CLUB_MAX_IMPORT_BYTES = 2 * 1024 * 1024;
 const MAX_REGISTER_BYTES = 1024 * 1024;
 const MAX_RECORDS = 2000;
 const MAX_DIPLOMAS = 500;
-const REGISTER_PATHS = { members: PRIVATE_CLUB_MEMBERS_PATH, documents: PRIVATE_CLUB_DOCUMENTS_PATH, diplomas: PRIVATE_CLUB_DIPLOMAS_PATH, events: PRIVATE_CLUB_CALENDAR_PATH };
+const REGISTER_PATHS = { members: PRIVATE_CLUB_MEMBERS_PATH, documents: PRIVATE_CLUB_DOCUMENTS_PATH, diplomas: PRIVATE_CLUB_DIPLOMAS_PATH, events: PRIVATE_CLUB_CALENDAR_PATH, participation: PRIVATE_CLUB_PARTICIPATION_PATH };
 type Register = keyof typeof REGISTER_PATHS;
+type ArrayRegister = Exclude<Register, 'participation'>;
 const API = 'https://api.github.com';
 const REPO = `/repos/${PRIVATE_CLUB_REPOSITORY}`;
 const SHA = /^[a-f0-9]{40}$/;
@@ -35,7 +42,7 @@ export interface PrivateDiploma {
   id: string; name: string; category: string; description: string; grantsTrainingAccess: boolean; updatedAt: string;
 }
 export interface PrivateCalendarEvent extends PublicEvent {
-  audience: 'cordir' | 'training'; updatedAt: string;
+  audience: 'members' | 'cordir' | 'training'; updatedAt: string;
 }
 export interface PrivateDocument {
   id: string; title: string; category: string; memberId: string; season: string; description: string;
@@ -43,6 +50,7 @@ export interface PrivateDocument {
 }
 export interface PrivateClubSnapshot {
   headSha: string; treeSha: string; members: PrivateMember[]; documents: PrivateDocument[]; diplomas: PrivateDiploma[]; calendarEvents: PrivateCalendarEvent[];
+  participation: ClubParticipationState;
   fileShas: Record<string, string>;
 }
 export interface PrivateClubCommit { sha: string; url: string }
@@ -50,6 +58,7 @@ export interface PrivateMemberImport { version: 1; members: PrivateMember[]; dip
 export interface PrivateMemberImportPreview { added: number; skipped: number; newDiplomas: number; matchedDiplomas: number }
 export interface PrivateClubImportResult extends PrivateClubCommit, PrivateMemberImportPreview { changed: boolean }
 export interface PrivateClubAssignmentResult extends PrivateClubCommit { changed: boolean; updatedMembers: number }
+export interface PrivateClubParticipationResult extends PrivateClubCommit { changed: boolean; registrationId: string; cycle: number }
 export type DiplomaMatchMode = 'any' | 'all';
 export class PrivateClubError extends Error {
   readonly code: string;
@@ -150,7 +159,7 @@ const CALENDAR_FIELDS = ['id', 'title', 'date', 'endDate', 'startTime', 'endTime
 export function validatePrivateCalendarEvent(value: unknown): PrivateCalendarEvent {
   const item = object(value);
   fields(item, [...CALENDAR_FIELDS, 'audience', 'updatedAt']);
-  if (item.audience !== 'cordir' && item.audience !== 'training') invalid('Choisissez un agenda privé : Cordir ou Entraînement.');
+  if (item.audience !== 'members' && item.audience !== 'cordir' && item.audience !== 'training') invalid('Choisissez un agenda privé : Membres, CODIR ou Entraînement.');
   const audience = item.audience;
   // Require a stable id for private updates; never derive one from a confidential title.
   const eventId = text(item.id, 'L’identifiant de l’événement', 120, false);
@@ -207,14 +216,14 @@ function validateDiplomaReferences(members: PrivateMember[], diplomas: PrivateDi
 }
 
 /** This is an eligibility calculation only; authenticated server-side reads enforce it. */
-export function getMemberCalendarAccess(member: PrivateMember, diplomas: PrivateDiploma[]): { cordir: boolean; training: boolean } {
-  const denied = { cordir: false, training: false };
+export function getMemberCalendarAccess(member: PrivateMember, diplomas: PrivateDiploma[]): { members: boolean; cordir: boolean; training: boolean } {
+  const denied = { members: false, cordir: false, training: false };
   try {
     const checked = validatePrivateMember(member), catalogue = diplomaList(diplomas);
     validateDiplomaReferences([checked], catalogue);
     if (!checked.calendarEnabled || !checked.calendarUserId || checked.archived) return denied;
     const assigned = new Set(checked.diplomaIds);
-    return { cordir: checked.calendarCordir, training: catalogue.some(diploma => assigned.has(diploma.id) && diploma.grantsTrainingAccess) };
+    return { members: true, cordir: checked.calendarCordir, training: catalogue.some(diploma => assigned.has(diploma.id) && diploma.grantsTrainingAccess) };
   } catch { return denied; }
 }
 
@@ -341,7 +350,7 @@ export class GitHubPrivateClubClient {
   constructor(token: string, fetcher: typeof fetch = fetch) {
     const value = token.trim();
     if (!/^github_pat_[A-Za-z0-9_]{20,250}$/.test(value) && !/^ghp_[A-Za-z0-9]{36,250}$/.test(value)) invalid('Utilisez un jeton GitHub valide : accès fin pour le propriétaire, ou classique pour un collaborateur déjà autorisé.');
-    this.#token = value; this.#fetch = fetcher;
+    this.#token = value; this.#fetch = fetcher.bind(globalThis);
   }
   destroy() { this.#token = ''; this.#login = ''; this.#connected = false; this.#controller.abort(); }
 
@@ -354,7 +363,7 @@ export class GitHubPrivateClubClient {
         credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', redirect: 'error', signal: this.#controller.signal,
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
-    } catch { throw new PrivateClubError('network', this.#controller.signal.aborted ? 'La connexion privée a été fermée.' : 'GitHub est momentanément inaccessible. Votre saisie reste ouverte.'); }
+    } catch { throw new PrivateClubError('network', this.#controller.signal.aborted ? 'La connexion privée a été fermée.' : 'Le navigateur n’a pas pu contacter l’API GitHub. Vérifiez la connexion puis réessayez ; votre saisie reste ouverte.'); }
     if (!response.ok) {
       if (response.status === 401) throw new PrivateClubError('authentication', 'Le jeton GitHub est invalide ou a expiré. Reconnectez-vous.');
       if (response.status === 403 || response.status === 429) throw new PrivateClubError('permission', response.status === 429 || response.headers.get('x-ratelimit-remaining') === '0' ? 'GitHub limite temporairement les requêtes. Réessayez dans un instant.' : 'GitHub refuse cet accès. Autorisez Contents en lecture et écriture sur Hippocampes-prive.');
@@ -425,7 +434,7 @@ export class GitHubPrivateClubClient {
     if (bytes.byteLength !== blob.size) throw new PrivateClubError('response', 'Le fichier privé reçu est incomplet.');
     return bytes;
   }
-  async #register(state: GitState, path: string, key: Register): Promise<unknown[]> {
+  async #register(state: GitState, path: string, key: ArrayRegister): Promise<unknown[]> {
     const entry = state.entries.find(item => item.path === path);
     if (!entry) return [];
     if (entry.mode !== '100644' || (entry.size !== undefined && entry.size > MAX_REGISTER_BYTES)) throw new PrivateClubError('response', 'Le registre privé est invalide ou trop volumineux.');
@@ -437,19 +446,30 @@ export class GitHubPrivateClubClient {
     if (!(value.version === 1 || key === 'members' && value.version === 2) || !Array.isArray(value[key])) throw new PrivateClubError('response', 'Le format du registre privé n’est pas pris en charge.');
     return value[key] as unknown[];
   }
+  async #participationRegister(state: GitState): Promise<ClubParticipationState> {
+    const entry = state.entries.find(item => item.path === PRIVATE_CLUB_PARTICIPATION_PATH);
+    if (!entry) return emptyClubParticipation();
+    if (entry.mode !== '100644' || (entry.size !== undefined && entry.size > MAX_PARTICIPATION_BYTES)) throw new PrivateClubError('response', 'Le registre des participations est invalide ou trop volumineux.');
+    const bytes = await this.#blob(entry.sha, MAX_PARTICIPATION_BYTES);
+    let raw: unknown;
+    try { raw = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); } catch { throw new PrivateClubError('response', 'Le registre des participations ne contient pas un texte valide.'); }
+    return validateClubParticipation(raw);
+  }
   async #snapshot(state: GitState): Promise<PrivateClubSnapshot> {
     const members = memberList(await this.#register(state, PRIVATE_CLUB_MEMBERS_PATH, 'members'));
     const documents = list(await this.#register(state, PRIVATE_CLUB_DOCUMENTS_PATH, 'documents'), validatePrivateDocument);
     const diplomas = diplomaList(await this.#register(state, PRIVATE_CLUB_DIPLOMAS_PATH, 'diplomas'));
     const calendarEvents = calendarEventList(await this.#register(state, PRIVATE_CLUB_CALENDAR_PATH, 'events'));
+    const participation = await this.#participationRegister(state);
     validateDiplomaReferences(members, diplomas);
     const memberIds = new Set(members.map(member => member.id));
+    if (participation.registrations.some(registration => !memberIds.has(registration.memberId))) throw new PrivateClubError('response', 'Une inscription est rattachée à un adhérent absent du registre privé.');
     for (const document of documents) {
       if (document.memberId && !memberIds.has(document.memberId)) throw new PrivateClubError('response', 'Un document est rattaché à un adhérent absent du registre.');
       const entry = state.entries.find(item => item.path === document.filePath);
       if (!entry || entry.mode !== '100644' || (entry.size !== undefined && entry.size !== document.size)) throw new PrivateClubError('response', 'Le fichier d’un document est absent ou ne correspond pas à sa fiche.');
     }
-    return { headSha: state.headSha, treeSha: state.treeSha, fileShas: state.fileShas, members, documents, diplomas, calendarEvents };
+    return { headSha: state.headSha, treeSha: state.treeSha, fileShas: state.fileShas, members, documents, diplomas, calendarEvents, participation };
   }
   async load(): Promise<PrivateClubSnapshot> { return this.#snapshot(await this.#state()); }
   #expected(snapshot: PrivateClubSnapshot, current: GitState, path: string) {
@@ -457,9 +477,14 @@ export class GitHubPrivateClubClient {
     if (previous !== undefined) sha(previous);
     if ((previous ?? null) !== (current.fileShas[path] ?? null)) throw new PrivateClubError('conflict', 'Le dossier a été modifié depuis son ouverture. Rechargez les données avant d’enregistrer. Votre saisie reste ouverte.');
   }
-  #serialize(key: Register, values: PrivateMember[] | PrivateDocument[] | PrivateDiploma[] | PrivateCalendarEvent[]): string {
+  #serialize(key: ArrayRegister, values: PrivateMember[] | PrivateDocument[] | PrivateDiploma[] | PrivateCalendarEvent[]): string {
     const content = JSON.stringify({ version: key === 'members' ? 2 : 1, [key]: values }, null, 2) + '\n';
     if (new TextEncoder().encode(content).byteLength > MAX_REGISTER_BYTES) invalid('Le registre dépasse 1 Mio. Réduisez les notes ou archivez les données dans un outil adapté.');
+    return content;
+  }
+  #serializeParticipation(value: ClubParticipationState): string {
+    const content = JSON.stringify(validateClubParticipation(value), null, 2) + '\n';
+    if (new TextEncoder().encode(content).byteLength > MAX_PARTICIPATION_BYTES) invalid('Le registre des participations dépasse 1 Mio. Aucun historique ne sera supprimé automatiquement.');
     return content;
   }
   async #save(snapshot: PrivateClubSnapshot, registers: Register[], prepare: (latest: PrivateClubSnapshot) => PendingFile[], message?: string): Promise<PrivateClubCommit> {
@@ -594,11 +619,44 @@ export class GitHubPrivateClubClient {
   async deleteCalendarEvent(eventId: string, snapshot: PrivateClubSnapshot): Promise<PrivateClubCommit> {
     const checkedId = text(eventId, 'L’identifiant de l’événement', 120, false);
     if (!/^[a-z0-9][a-z0-9_-]{0,119}$/.test(checkedId)) invalid('L’identifiant de l’événement est invalide.');
-    return this.#save(snapshot, ['events'], latest => {
+    return this.#save(snapshot, ['events', 'participation'], latest => {
       if (!latest.calendarEvents.some(event => event.id === checkedId)) invalid('Cet événement n’est plus présent. Rechargez l’agenda privé.');
+      if (latest.participation.registrations.some(registration => registration.eventKey === `private:${checkedId}`)) invalid('Cet événement possède un historique d’inscriptions ou de versements. Fermez ses inscriptions au lieu de supprimer l’événement.');
       const calendarEvents = latest.calendarEvents.filter(event => event.id !== checkedId);
-      return [{ path: PRIVATE_CLUB_CALENDAR_PATH, content: this.#serialize('events', calendarEvents) }];
+      const settings = latest.participation.settings.find(item => item.eventKey === `private:${checkedId}`);
+      return [
+        { path: PRIVATE_CLUB_CALENDAR_PATH, content: this.#serialize('events', calendarEvents) },
+        ...(settings?.enabled ? [{ path: PRIVATE_CLUB_PARTICIPATION_PATH, content: this.#serializeParticipation(updateParticipationSettings(latest.participation, { ...settings, enabled: false })) }] : []),
+      ];
     }, 'Supprimer un événement de l’agenda privé');
+  }
+  /** Public event existence/visibility is checked again by the member service before accepting registrations. */
+  async saveParticipationSettings(settings: ParticipationSettings, snapshot: PrivateClubSnapshot): Promise<PrivateClubCommit> {
+    const checked = validateParticipationSettings(settings);
+    return this.#save(snapshot, ['participation', 'events'], latest => {
+      if (checked.enabled && checked.eventKey.startsWith('private:')) {
+        const event = latest.calendarEvents.find(item => item.id === checked.eventKey.slice(8));
+        if (!event || event.calendarCategory === 'ferie' || !event.date) invalid('Choisissez un événement privé daté, non férié, encore présent dans l’agenda.');
+      }
+      const participation = updateParticipationSettings(latest.participation, checked);
+      return [{ path: PRIVATE_CLUB_PARTICIPATION_PATH, content: this.#serializeParticipation(participation) }];
+    }, 'Mettre à jour les inscriptions aux événements');
+  }
+  async #savePayment(snapshot: PrivateClubSnapshot, operation: (state: ClubParticipationState) => ParticipationMutation): Promise<PrivateClubParticipationResult> {
+    let result: ParticipationMutation | undefined;
+    const commit = await this.#save(snapshot, ['participation', 'members'], latest => {
+      result = operation(latest.participation);
+      return result.changed ? [{ path: PRIVATE_CLUB_PARTICIPATION_PATH, content: this.#serializeParticipation(result.state) }] : [];
+    }, 'Mettre à jour le suivi des versements');
+    if (!result) throw new PrivateClubError('response', 'Le suivi des versements n’a pas pu être vérifié.');
+    return { ...commit, changed: result.changed, registrationId: result.registrationId, cycle: result.cycle };
+  }
+  /** Only authenticated private repository administrators can write the payment register. */
+  async addPayment(input: AddPaymentInput, snapshot: PrivateClubSnapshot): Promise<PrivateClubParticipationResult> {
+    return this.#savePayment(snapshot, state => addParticipationPayment(state, input));
+  }
+  async reversePayment(input: ReversePaymentInput, snapshot: PrivateClubSnapshot): Promise<PrivateClubParticipationResult> {
+    return this.#savePayment(snapshot, state => reverseParticipationPayment(state, input));
   }
   async saveDocument(document: PrivateDocument, fileBase64: string | null, snapshot: PrivateClubSnapshot): Promise<PrivateClubCommit> {
     const checked = validatePrivateDocument(document);

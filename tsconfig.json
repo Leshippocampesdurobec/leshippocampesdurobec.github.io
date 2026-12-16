@@ -11,6 +11,7 @@
     "jsx": "react-jsx",
     "strict": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
     "esModuleInterop": true,
     "skipLibCheck": true
@@ -18,6 +19,7 @@
   "include": [
     "app/**/*.tsx",
     "lib/**/*.ts",
-    "github-pages/client/**/*.tsx"
+    "github-pages/client/**/*.tsx",
+    "supabase/functions/member-agenda/handler.ts"
   ]
 }

@@ -5,7 +5,7 @@ import type { PublicSiteSettings } from '../../lib/public-site-content';
 import { EventEditor } from './AdminEditors';
 import { PrivateClubDialog, PrivateClubGate, PrivateClubMessages, PrivateClubToolbar, usePrivateClub } from './PrivateClubPanel';
 
-const AUDIENCES = { cordir: 'Cordir', training: 'Entraînement' };
+const AUDIENCES = { members: 'Membres', cordir: 'CODIR', training: 'Entraînement' };
 const CATEGORIES = { piscine: 'Piscine', formation: 'Formation', sortie: 'Sortie', club: 'Vie du club', ferie: 'Jour férié' };
 const STATUS = { scheduled: 'Au programme', confirmed: 'Confirmé', tentative: 'À confirmer' };
 const UNBOUNDED_SEASON: PublicSiteSettings['season'] = { name: '', startDate: '', endDate: '', calendarImage: '', agendaNote: '', registrationCaption: '' };
@@ -26,7 +26,7 @@ function eventDate(event: PrivateCalendarEvent) { return !event.date ? event.dat
 function eventTime(event: PrivateCalendarEvent) { return event.startTime ? event.startTime.replace(':', ' h ') + (event.endTime ? ' – ' + event.endTime.replace(':', ' h ') : '') : event.timeLabel || 'Horaire à préciser'; }
 function errorText(failure: unknown) { return failure instanceof Error ? failure.message : 'Le rendez-vous n’a pas pu être enregistré. Votre saisie est conservée.'; }
 function newEvent(audience: Audience, date: string): PrivateCalendarEvent {
-  return { id: crypto.randomUUID(), audience, title: '', date, endDate: '', startTime: '', endTime: '', dateLabel: '', dateValue: '', category: audience === 'training' ? 'Entraînement' : 'Cordir', calendarCategory: audience === 'training' ? 'piscine' : 'club', status: 'scheduled', timeLabel: '', description: '', contactSubject: '', location: '', calendarDescription: '', sourceUrl: '', updatedAt: new Date().toISOString() };
+  return { id: crypto.randomUUID(), audience, title: '', date, endDate: '', startTime: '', endTime: '', dateLabel: '', dateValue: '', category: audience === 'training' ? 'Entraînement' : audience === 'members' ? 'Sortie du club' : 'CODIR', calendarCategory: audience === 'training' ? 'piscine' : audience === 'members' ? 'sortie' : 'club', status: 'scheduled', timeLabel: '', description: '', contactSubject: '', location: '', calendarDescription: '', sourceUrl: '', updatedAt: new Date().toISOString() };
 }
 
 export default function PrivateAgendaPanel({ audience }: { audience: Audience }) {
@@ -90,7 +90,7 @@ export default function PrivateAgendaPanel({ audience }: { audience: Audience })
   }
   return <section className="pvc-panel pvc-private-agenda" aria-label={'Administration de l’agenda privé ' + label}>
     <PrivateClubToolbar/><PrivateClubMessages/>
-    <div className="pvc-toolbar"><div className="pvc-intro"><h2>Agenda {label}</h2><p>{audience === 'cordir' ? 'Les rendez-vous destinés aux membres autorisés du Cordir.' : 'L’organisation des séances destinée aux entraîneurs autorisés par leurs diplômes.'}</p></div><button type="button" className="adm-btn" disabled={context.busy} onClick={() => open()}><Plus size={18}/>Créer un rendez-vous privé</button></div>
+    <div className="pvc-toolbar"><div className="pvc-intro"><h2>Agenda {label}</h2><p>{audience === 'members' ? 'Les sorties et rendez-vous réservés aux membres du club.' : audience === 'cordir' ? 'Les rendez-vous destinés aux membres autorisés du CODIR.' : 'L’organisation des séances destinée aux entraîneurs autorisés par leurs diplômes.'}</p></div><button type="button" className="adm-btn" disabled={context.busy} onClick={() => open()}><Plus size={18}/>Créer un rendez-vous privé</button></div>
     <p className="pvc-access-preparation"><LockKeyhole size={17}/><span>Les événements sont enregistrés dans l’espace privé. L’ouverture aux membres nécessite l’activation de leur service de connexion ; aucun de ces événements n’est publié dans l’agenda public.</span></p>
     <div className="pvc-private-agenda-tools"><div className="adm-tabs" aria-label="Affichage de l’agenda privé"><button type="button" aria-pressed={view === 'month'} onClick={() => setView('month')}><CalendarDays size={16}/>Mois</button><button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}><List size={16}/>Liste</button></div><label className="adm-search"><Search size={17}/><input aria-label="Rechercher un rendez-vous privé" value={query} placeholder="Titre, lieu, activité…" onChange={event => setQuery(event.target.value)}/></label><label className="pvc-select"><span>Activité</span><select value={category} onChange={event => setCategory(event.target.value)}><option value="all">Toutes les activités</option>{Object.entries(CATEGORIES).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label></div>
     <div className="pvc-private-month-navigation"><div><button type="button" className="adm-icon-btn" aria-label="Mois précédent" onClick={() => setMonth(shiftMonth(month, -1))}><ChevronLeft size={20}/></button><h3 aria-live="polite">{monthTitle}</h3><button type="button" className="adm-icon-btn" aria-label="Mois suivant" onClick={() => setMonth(shiftMonth(month, 1))}><ChevronRight size={20}/></button></div><button type="button" className="adm-btn adm-btn-subtle adm-btn-small" onClick={() => setMonth(today().slice(0, 7))}>Aujourd’hui</button></div>

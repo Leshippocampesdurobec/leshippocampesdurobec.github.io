@@ -2,13 +2,19 @@
 
 ## Une interface de gestion dans le site
 
-Le bouton **Administration** ouvre [l’espace d’administration du club](https://leshippocampesdurobec.github.io/admin/). Il regroupe le tableau de bord, les adhérents, les diplômes, les documents publics et privés, les actualités, la photothèque, l’agenda, les informations du club et les accès des responsables. Les contenus publics sont enregistrés dans **Leshippocampesdurobec/leshippocampesdurobec.github.io**, branche **main**, puis publiés par GitHub Pages. Les membres, diplômes et pièces nominatives utilisent exclusivement **Leshippocampesdurobec/Hippocampes-prive**.
+Le bouton **Administration** ouvre [l’espace d’administration du club](https://leshippocampesdurobec.github.io/admin/). Il regroupe le tableau de bord, les adhérents, les diplômes, les documents publics et privés, les actualités, la photothèque, l’agenda, les sorties et inscriptions, les informations du club et les accès des responsables. Les contenus publics sont enregistrés dans **Leshippocampesdurobec/leshippocampesdurobec.github.io**, branche **main**, puis publiés par GitHub Pages. Les membres, diplômes, pièces nominatives, événements privés et participations utilisent exclusivement **Leshippocampesdurobec/Hippocampes-prive**.
 
 Le lien **Voir le site** reste accessible et ouvre toujours [le site public](https://leshippocampesdurobec.github.io/).
 
+## Public, membre et administrateur
+
+Le site distingue trois profils : le **Public** consulte les contenus ouverts sans compte ; le **Membre** utilise un compte par e-mail pour ses rendez-vous et ses propres inscriptions ; l’**Administrateur** utilise GitHub pour gérer les contenus et les dossiers. Les autorisations CODIR et Entraînement complètent le profil Membre et ne donnent aucun droit administrateur.
+
+La préparation de l’espace membre est livrée avec les écrans du site, mais son service externe **n’est pas encore déployé**. Le fichier `github-pages/member-calendar.config.json` conserve **`enabled: false`**. Les comptes réels, invitations, confirmations, SMTP et parcours de récupération doivent être configurés et vérifiés avant activation. Enregistrer des droits ou des conditions d’inscription dans l’administration ne crée pas de compte et n’envoie pas de message.
+
 ## Accès réservé aux administrateurs
 
-L’espace affiche seulement un écran de connexion avant autorisation. Le tableau de bord, les formulaires et les données ne sont chargés qu’après vérification de l’identité GitHub et de l’accès administrateur aux **deux dépôts du club**. Un éditeur du dépôt public seul, un adhérent ordinaire, un membre Cordir ou un entraîneur ne peut pas ouvrir l’espace. Pour le compte propriétaire, utiliser un **jeton personnel GitHub à permissions fines** (*fine-grained personal access token*) :
+L’espace affiche seulement un écran de connexion avant autorisation. Le tableau de bord, les formulaires et les données ne sont chargés qu’après vérification de l’identité GitHub et de l’accès administrateur aux **deux dépôts du club**. Un éditeur du dépôt public seul, un adhérent ordinaire, un membre CODIR ou un entraîneur ne peut pas ouvrir l’espace. Pour le compte propriétaire, utiliser un **jeton personnel GitHub à permissions fines** (*fine-grained personal access token*) :
 
 1. Se connecter à GitHub avec le compte du club **Leshippocampesdurobec**.
 2. Dans les paramètres GitHub, ouvrir **Developer settings → Personal access tokens → Fine-grained tokens**.
@@ -32,7 +38,15 @@ La rubrique **Adhérents** gère l’identité, la date de naissance, les coordo
 
 La liste est recherchable, filtrable par diplôme et exportable en CSV à la demande de l’administrateur. Une fiche peut être archivée puis rétablie. Ses documents sont consultables depuis la fiche. Les données ne sont chargées qu’après vérification par GitHub de l’accès administrateur sur le dépôt privé **Leshippocampesdurobec/Hippocampes-prive**, et sont effacées de la mémoire de l’interface à la déconnexion.
 
-L’accès **Administrateur des adhérents** correspond au propriétaire et aux comptes explicitement autorisés en écriture sur le dépôt privé. Un éditeur du site public et un membre ordinaire ne reçoivent pas cet accès automatiquement. La fonction associative renseignée dans une fiche ne donne aucun droit de connexion.
+L’accès aux dossiers privés couvre tous les adhérents pour les responsables autorisés. Pour ouvrir cette interface d’administration, le compte doit aussi disposer de l’accès au dépôt public. Un éditeur du site public seul et un membre ordinaire ne reçoivent pas ces droits automatiquement. La fonction associative renseignée dans une fiche ne donne aucun droit de connexion.
+
+## Préparer le compte d’un membre
+
+Dans la fiche, **Compte membre et autorisations** associe l’UUID du compte vérifié par le service d’authentification. Une adresse e-mail saisie seule ne remplace pas cette vérification. Cocher **Activer l’espace membre, les sorties et les inscriptions** ouvre les fonctions de base à cette fiche lorsqu’elle est liée et non archivée.
+
+Le droit **CODIR** est explicite. Le droit **Entraînement** provient d’au moins un diplôme affecté au membre et marqué comme ouvrant cet accès. Le retrait du dernier diplôme concerné retire cette autorisation. Aucun diplôme n’est déduit automatiquement d’une fonction associative ou d’une information importée. Une fiche archivée ou désactivée ne donne plus accès à l’espace membre.
+
+Les membres consultent seulement leurs propres inscriptions et montants de suivi ; ils n’obtiennent ni la liste des adhérents, ni les documents privés, ni un accès au dépôt GitHub. Le [guide de l’espace membre](AGENDAS-PRIVES.md) détaille les prérequis réels d’activation.
 
 ## Créer et affecter des diplômes
 
@@ -73,7 +87,7 @@ Les deux périmètres sont nécessaires pour ouvrir l’interface et corresponde
 - **Site et code** : écriture dans `Leshippocampesdurobec/leshippocampesdurobec.github.io`, y compris les contenus, les fichiers sources et le logiciel d’administration. Réserver cet accès à une personne de confiance, car elle peut modifier le code utilisé par les autres responsables.
 - **Dossiers privés** : lecture et écriture dans `Leshippocampesdurobec/Hippocampes-prive`, comprenant tous les adhérents, les documents et leur historique.
 
-Un compte personnel GitHub distingue propriétaire et collaborateurs. Cette architecture ne fournit pas de rôle « actualités seulement », de lecture seule du dépôt privé ou de restriction par adhérent. Les rôles fins et les comptes autonomes des adhérents nécessitent une autre couche d’authentification et de permissions. Ajouter un accès à chacun des deux dépôts est une opération distincte ; l’interface indique les éventuels résultats partiels.
+Un compte personnel GitHub distingue propriétaire et collaborateurs. Les autorisations GitHub ne fournissent pas de rôle « actualités seulement », de lecture seule du dépôt privé ou de restriction par adhérent. La couche Supabase Auth et le service préparés pour les membres ont un périmètre distinct : événements autorisés et participation personnelle, sans accès d’administration. Ajouter un responsable à chacun des deux dépôts est une opération distincte ; l’interface indique les éventuels résultats partiels.
 
 Aucune invitation n’est envoyée automatiquement lors de la création d’une fiche. Retirer un des deux accès bloque l’administration ; pour révoquer entièrement les droits GitHub d’un ancien administrateur, retirer ses accès aux deux dépôts.
 
@@ -98,7 +112,7 @@ Les photos historiques, leurs liens et les archives déjà importées restent co
 
 ## Agenda et créneaux habituels
 
-Choisir **Public**, **Cordir** ou **Entraînement** avant d’ajouter un événement. Les événements Cordir et Entraînement sont enregistrés dans le dépôt privé. Leur consultation par les adhérents nécessite l’activation du service e-mail décrit dans le [guide des agendas privés](AGENDAS-PRIVES.md). Ce service est préparé et désactivé dans la configuration livrée.
+Choisir **Public**, **Membres**, **CODIR** ou **Entraînement** avant d’ajouter un événement. Seul Public alimente le site et l’export ICS publics. Les trois autres audiences sont enregistrées dans le dépôt privé et nécessitent le service membre décrit dans le [guide des agendas privés](AGENDAS-PRIVES.md), toujours désactivé dans la configuration livrée. L’agenda Membres est ouvert à tout compte membre actif, lié et non archivé ; CODIR et Entraînement demandent leurs autorisations supplémentaires.
 
 
 L’agenda permet de créer et modifier les rendez-vous de la saison :
@@ -107,25 +121,56 @@ L’agenda permet de créer et modifier les rendez-vous de la saison :
 - La date de fin, facultative, désigne le dernier jour inclus d’un événement sur plusieurs jours.
 - Les statuts sont **Prévu**, **Confirmé** et **À confirmer**.
 - Les heures sont saisies à l’heure de Paris. Laisser vide une heure inconnue ; ne pas inventer d’heure de fin.
-- Les dates doivent se situer dans les limites de la saison.
+- Les dates de l’agenda public doivent se situer dans les limites de la saison ; les agendas privés acceptent aussi les rendez-vous de saisons suivantes.
 
 Les créneaux habituels du mardi et du jeudi restent sans date. Ils donnent une fréquence indicative et ne créent pas automatiquement de séances. Un jour férié est un repère du calendrier ; il ne signifie pas à lui seul que le club est fermé.
 
 Le calendrier public conserve ses vues, ses filtres et ses exports `.ics`. Ces exports sont des imports ponctuels dans les agendas personnels, sans synchronisation automatique des changements ultérieurs.
 
+Dans **Activités → Explorer & partager**, les sorties datées en cours ou à venir reprennent les mêmes événements et identifiants que l’agenda. Les sorties privées de cette page appartiennent à l’audience Membres. Un lien ouvre directement le rendez-vous correspondant dans le calendrier ; aucune copie séparée du planning n’est à tenir à jour.
+
+## Sorties, inscriptions et versements
+
+La rubrique **Sorties et inscriptions** gère les conditions et le suivi des événements datés non fériés, publics ou privés. Les créneaux habituels sans date et les jours fériés n’ouvrent pas d’inscription. Les données sont conservées dans **`club/participation.json`**, dans le dépôt privé, sans copie dans les fichiers publiés sur Pages.
+
+### Ouvrir les inscriptions
+
+1. Créer le rendez-vous dans **Agenda** avec la bonne audience, sa date et son activité. Choisir l’activité **Sortie** pour qu’il apparaisse aussi dans Explorer & partager.
+2. Dans **Sorties et inscriptions**, sélectionner l’événement puis ouvrir **Conditions d’inscription**.
+3. Renseigner le **tarif total par personne** et l’**acompte** en euros, avec au plus deux décimales. Saisir `0` pour gratuit ou sans acompte. Les champs peuvent rester vides pendant la préparation, mais ils doivent être connus avant l’ouverture ; l’acompte ne peut pas dépasser le tarif total.
+4. Cocher l’ouverture et enregistrer. Un événement terminé ou sans date ne peut pas ouvrir de nouvelles inscriptions. Tant que le service membre reste désactivé, cette opération prépare les conditions sans rendre les inscriptions e-mail utilisables.
+
+Après activation du service, le membre confirme lui-même son inscription depuis la fiche du calendrier, les sorties d’Activités ou son espace personnel. Les montants affichés sont transmis avec la demande pour vérifier qu’ils correspondent toujours aux conditions actuelles. Si le tarif a changé, le membre doit relire les nouveaux montants et confirmer à nouveau. Un compte ne peut inscrire ou annuler que sa propre participation.
+
+### Suivre un acompte ou un solde
+
+Les participants apparaissent dans le tableau privé. La recherche porte sur le nom et l’e-mail ; les filtres distinguent les inscrits, les annulations et les soldes attendus ou à préciser. Les coches **Inscrit**, **Acompte reçu** et **Solde réglé** résultent des inscriptions et des montants enregistrés.
+
+Pour un règlement reçu, choisir **Versement**, vérifier le montant proposé puis renseigner l’objet, la date de réception, le mode de règlement et une note facultative. Confirmer seulement un versement effectivement reçu. L’écran calcule le net enregistré et le reste à régler ; un trop-perçu est indiqué. **Le site n’encaisse pas d’argent** et le compte membre ne peut pas marquer un paiement comme reçu.
+
+En cas de réponse GitHub incertaine, utiliser la relecture proposée avant de recréer une demande. La reprise conserve l’identifiant et le contenu du versement pour reconnaître une écriture déjà enregistrée. Un succès ne doit pas être déduit d’un simple clic ou d’une réponse absente.
+
+### Annulations, réinscriptions et corrections
+
+Une annulation conserve le cycle d’inscription, les conditions acceptées et les versements. Une réinscription ouvre un nouveau cycle avec les conditions alors en vigueur ; les anciens versements ne lui sont pas reportés automatiquement. Une modification du tarif de l’événement concerne les nouvelles inscriptions, sans réécrire les montants déjà acceptés.
+
+**Historique** montre les cycles et leurs mouvements. **Corriger ce versement** ajoute une contre-écriture intégrale avec sa date et son motif ; le versement d’origine reste visible. Si le montant était erroné, enregistrer ensuite le versement correct. Cette opération **ne déclenche aucun remboursement bancaire**. Les sommes associées à une annulation restent à examiner par le club.
+
+Conserver les événements qui ont un historique et fermer leurs inscriptions plutôt que les supprimer. Si un événement est retiré par une autre voie, les inscriptions et mouvements restent dans le registre privé. L’historique GitHub conserve également les anciennes versions.
+
 ## Présentation, coordonnées, saison et FAQ
 
 La rubrique du club permet de modifier les paragraphes de présentation, les coordonnées, l’adresse, les jours et horaires d’entraînement, la saison et les questions fréquentes. Les champs non modifiés sont conservés.
 
-L’ensemble de ces informations et l’agenda utilisent `github-pages/content/site-settings.json`. Les mêmes validations s’appliquent dans l’administration et lors de la construction du site.
+L’ensemble de ces informations et l’agenda public utilisent `github-pages/content/site-settings.json`. Les mêmes validations s’appliquent dans l’administration et lors de la construction du site.
 
 ## Enregistrement et publication
 
 Enregistrer crée un commit GitHub avec les fichiers concernés. Les images et leurs données peuvent être enregistrées ensemble dans un même commit. Le client vérifie les versions des fichiers avant d’écrire : si quelqu’un a modifié le même contenu entre-temps, il signale le conflit et conserve la saisie au lieu d’écraser cette modification.
 
-**Enregistré sur GitHub** et **publié sur le site** correspondent à deux étapes différentes. GitHub Actions construit puis déploie la nouvelle version. Une réussite de l’étape **deploy** confirme sa publication. En cas d’échec, la dernière version correctement déployée reste accessible ; le contenu signalé doit être corrigé avant une nouvelle publication.
+Pour les contenus publics, **enregistré sur GitHub** et **publié sur le site** correspondent à deux étapes différentes. GitHub Actions construit puis déploie la nouvelle version. Une réussite de l’étape **deploy** confirme sa publication. En cas d’échec, la dernière version correctement déployée reste accessible ; le contenu signalé doit être corrigé avant une nouvelle publication. Les enregistrements privés restent dans le dépôt privé et sont relus après autorisation ; ils ne sont pas déployés sur Pages.
 
-Les changements saisis dans un formulaire mais non enregistrés restent dans l’onglet. Ils ne sont pas des brouillons sauvegardés sur GitHub. Le dépôt ne gère pas de brouillon privé : son contenu est public.
+Les changements saisis dans un formulaire mais non enregistrés restent dans l’onglet. Ils ne sont pas des brouillons sauvegardés sur GitHub. Le dépôt du site reste public, même pour les fiches qui ne sont pas affichées dans les pages ; les contenus confidentiels doivent rester dans le dépôt privé.
 
 ## Pages CMS reste disponible
 
@@ -137,6 +182,10 @@ Les contenus publics et les données privées sont enregistrés dans deux dépô
 
 Git conserve les versions antérieures : **archiver n’efface pas définitivement** les données de l’historique. La suppression définitive d’une donnée nécessite une opération distincte sur l’historique, à préparer spécifiquement.
 
-Les paiements, la comptabilité, les inscriptions autonomes aux sorties, les palanquées et le prêt de matériel ne sont pas intégrés dans cette version. Les formulaires et les protections sont testés localement ; l’enregistrement authentifié et l’envoi d’invitations doivent être vérifiés après activation du jeton du propriétaire.
+Les inscriptions personnelles et le suivi administratif des acomptes et soldes sont préparés dans cette version. Leur utilisation par les membres reste bloquée tant que le service e-mail n’a pas été déployé, configuré et vérifié. Le suivi manuel ne remplace pas une comptabilité générale et ne fournit ni encaissement en ligne, ni remboursement automatique. Les palanquées et le prêt de matériel ne sont pas intégrés.
+
+Les contrôles locaux et de construction utilisent des données fictives. Ils ne prouvent pas qu’un compte réel, une invitation, un parcours de récupération ou une opération authentifiée dans le service déployé fonctionne. Les prérequis et les essais à réaliser sont décrits dans [AGENDAS-PRIVES.md](AGENDAS-PRIVES.md).
+
+La mise à jour Git du registre privé refuse d’écraser une version concurrente. Elle ne constitue pas une transaction commune aux dépôts public et privé. Cette architecture vise un petit club à faible volume : suivre les quotas GitHub, les conflits et la taille du registre, puis adapter le service si l’usage augmente.
 
 Références officielles : [jetons personnels GitHub](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens), [permissions d’un dépôt personnel](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/repository-access-and-collaboration/permission-levels-for-a-personal-account-repository), [API GitHub depuis le navigateur](https://docs.github.com/en/rest/using-the-rest-api/using-cors-and-jsonp-to-make-cross-origin-requests), [configuration de Pages CMS](https://pagescms.org/docs/configuration/).
