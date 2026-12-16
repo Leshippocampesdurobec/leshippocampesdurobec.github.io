@@ -42,7 +42,11 @@ L’accès aux dossiers privés couvre tous les adhérents pour les responsables
 
 ## Préparer le compte d’un membre
 
-Dans la fiche, **Compte membre et autorisations** associe l’UUID du compte vérifié par le service d’authentification. Une adresse e-mail saisie seule ne remplace pas cette vérification. Cocher **Activer l’espace membre, les sorties et les inscriptions** ouvre les fonctions de base à cette fiche lorsqu’elle est liée et non archivée.
+Dans la fiche, **Autorisations du membre** permet de cocher **Autoriser l’espace membre, les sorties et les inscriptions** et **Autoriser l’agenda CODIR**, puis d’enregistrer ces choix même sans compte associé. Les lignes cochées changent de couleur et les cartes indiquent si les droits sont préparés ou prêts pour le compte associé. La désactivation de l’espace membre suspend aussi les accès CODIR et Entraînement, sans effacer les choix préparés.
+
+**Association du compte de connexion** contient le champ technique facultatif. Le laisser vide tant que le compte n’est pas créé ; ne pas y saisir un pseudonyme GitHub ou une adresse e-mail. Pour associer un compte existant, renseigner l’UUID fourni par le service d’authentification. Une valeur invalide est signalée et peut être retirée sans perdre les autorisations cochées. Le retrait d’une association coupe l’accès effectif, tout en conservant les choix préparés.
+
+Ces choix ne créent pas de compte et n’activent pas le service de connexion. Celui-ci reste désactivé dans la configuration livrée ; l’interface le signale explicitement. Les droits ne deviennent utilisables qu’avec le service activé, une identité authentifiée et liée à cette fiche, l’accès membre autorisé et une fiche non archivée.
 
 Le droit **CODIR** est explicite. Le droit **Entraînement** provient d’au moins un diplôme affecté au membre et marqué comme ouvrant cet accès. Le retrait du dernier diplôme concerné retire cette autorisation. Aucun diplôme n’est déduit automatiquement d’une fonction associative ou d’une information importée. Une fiche archivée ou désactivée ne donne plus accès à l’espace membre.
 
