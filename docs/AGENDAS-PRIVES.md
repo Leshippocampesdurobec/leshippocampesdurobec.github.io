@@ -16,10 +16,10 @@ inscription réussie.
 
 Le code est préparé pour un projet Supabase appartenant au club. Aucun compte
 réel, aucune invitation et aucun envoi SMTP ne sont créés par la publication du
-site. Les parcours d’invitation, de confirmation, de choix de mot de passe et de
-récupération doivent encore être configurés ou complétés puis testés avant
-l’ouverture. Les contrôles locaux sur des données fictives ne remplacent pas
-ces vérifications.
+site. Les écrans d’invitation, de choix du mot de passe et de récupération sont
+préparés. Ils doivent être reliés au projet réel et à son expéditeur, puis testés
+avant l’ouverture. Les contrôles locaux sur des données fictives ne remplacent
+pas ces vérifications.
 
 ## Trois profils, quatre audiences d’agenda
 
@@ -91,10 +91,12 @@ crée pas de partage automatique.
 
 ## Préparer les droits et les conditions
 
-Dans **Adhérents → Compte membre et autorisations**, renseigner l’UUID du compte
-vérifié, puis cocher **Activer l’espace membre, les sorties et les inscriptions**.
-Cocher CODIR uniquement pour les membres concernés. Ces réglages ne créent pas
-le compte et n’envoient aucun mail.
+Dans la fiche d’un adhérent, **Autorisations du membre** permet de préparer
+**Autoriser l’espace membre, les sorties et les inscriptions** ainsi que CODIR
+pour les personnes concernées. Ces choix peuvent être enregistrés avant la
+création du compte. Dans **Association du compte de connexion**, renseigner
+ensuite l’UUID fourni par Supabase pour la bonne personne. Ces réglages ne
+créent pas le compte et n’envoient aucun mail.
 
 Dans **Diplômes**, créer les diplômes réels, cocher ceux qui permettent l’accès
 à l’agenda Entraînement et les affecter aux bonnes fiches. Plusieurs diplômes
@@ -159,14 +161,16 @@ L’ouverture nécessite un projet Supabase administré par le club. Les étapes
 suivantes restent à réaliser et à vérifier ; elles ne sont pas exécutées par la
 publication GitHub Pages.
 
-1. Créer ou choisir le projet du club. Configurer l’authentification par e-mail
-   et mot de passe, avec adresse confirmée. Choisir le mode de création des
-   comptes et désactiver les inscriptions libres si seuls des invités sont admis.
-2. Configurer l’expéditeur, le SMTP, les URL de retour autorisées et les parcours
-   complets d’invitation, de confirmation, de choix de mot de passe et de
-   récupération. Les écrans livrés proposent la connexion d’un compte déjà actif ;
-   ils ne suffisent pas à valider ces autres parcours. Tester la réception et
-   l’usage réels des liens avant d’inviter les adhérents.
+1. Créer ou choisir un projet appartenant au club. Activer l’authentification
+   par e-mail et mot de passe, conserver la confirmation d’adresse et désactiver
+   les inscriptions libres : la première ouverture se fait sur invitation.
+2. Configurer l’expéditeur SMTP autorisé par le club. L’expéditeur Supabase par
+   défaut est limité aux adresses de l’équipe du projet ; il ne permet pas
+   d’inviter les adhérents ordinaires. Ne pas les ajouter à l’équipe technique
+   du projet pour contourner cette limite. Dans les réglages Auth, renseigner
+   **Site URL** : `https://leshippocampesdurobec.github.io/` et autoriser exactement
+   **Redirect URL** : `https://leshippocampesdurobec.github.io/membres/`.
+   Installer les deux modèles décrits dans la section suivante.
 3. Créer un jeton GitHub de lecture limité à **Hippocampes-prive**, avec
    **Contents: Read-only** et les métadonnées nécessaires. Créer séparément un
    jeton de service d’écriture limité au **même dépôt privé**, avec
@@ -178,17 +182,19 @@ publication GitHub Pages.
    couvre le dépôt privé ; la limitation au fichier de participation est imposée
    par le code du service, pas par une permission GitHub limitée à ce fichier.
 5. Déployer la fonction `member-agenda` avec l’outil officiel Supabase et la
-   configuration de `supabase/config.toml`. Vérifier le traitement des JWT, la
-   compatibilité des clés et l’origine autorisée du site. Le contrôle auprès de
-   `/auth/v1/user` dans le service reste nécessaire à chaque requête.
-6. Créer les comptes réels par le parcours retenu. Vérifier l’adresse et l’UUID
-   avant d’associer chaque compte à la bonne fiche, puis préparer ses droits.
-   Les membres ne reçoivent jamais les jetons GitHub du service.
-7. Effectuer les essais d’accès, d’inscription, de concurrence et de récupération
-   décrits ci-dessous sur le service déployé.
-8. Seulement après validation de ces essais, renseigner l’URL Supabase et sa
-   **clé publique** dans `github-pages/member-calendar.config.json`, passer
-   `enabled` à `true` puis publier sur GitHub Pages.
+   configuration de `supabase/config.toml`, avec **`verify_jwt = true`**. Vérifier
+   les refus d’accès anonyme, de jeton invalide et de compte non lié. Le contrôle
+   auprès de `/auth/v1/user` dans le service reste nécessaire à chaque requête.
+6. Préparer un compte pilote autorisé, puis vérifier l’adresse et l’UUID avant
+   d’associer ce compte à sa fiche et d’autoriser l’espace membre. Les membres
+   ne reçoivent jamais les jetons GitHub du service.
+7. Après validation du service et de l’expéditeur, renseigner l’URL Supabase et
+   sa **clé publique** dans `github-pages/member-calendar.config.json`, passer
+   `enabled` à `true` puis publier sur GitHub Pages. Aucun compte non lié ne
+   reçoit de droits du fait de cette activation.
+8. Avec le compte pilote, tester la réception de l’invitation, le mot de passe,
+   la connexion, les droits et la récupération, ainsi que les opérations de
+   participation ci-dessous. Inviter ensuite les adhérents autorisés par le club.
 
 | Variable serveur | Usage |
 | --- | --- |
@@ -202,6 +208,51 @@ l’ancienne clé `anon`, et l’état d’activation prévu. Elle refuse les cl
 `service_role` et les champs secrets supplémentaires. Aucun jeton GitHub, mot de
 passe ou secret Supabase ne doit entrer dans Pages. Le dossier `supabase/` ne
 fait pas partie des fichiers du site publié.
+
+## Invitation et mot de passe
+
+Les modèles prêts à copier dans **Authentication → Email Templates** sont :
+
+| Type du modèle Supabase | Fichier du dépôt | Objet suggéré |
+| --- | --- | --- |
+| Invite user | `supabase/email-templates/invite.html` | Votre espace membre — Les Hippocampes du Robec |
+| Reset password | `supabase/email-templates/recovery.html` | Votre nouveau mot de passe — Les Hippocampes du Robec |
+
+Ces modèles utilisent `{{ .TokenHash }}` dans le fragment du lien, après `#`,
+vers l’URL fixe du club. Ils ne suivent pas une redirection fournie par le
+destinataire. Désactiver la réécriture et le suivi des liens chez l’expéditeur
+si ceux-ci altèrent les liens d’authentification. Aucun mot de passe ni jeton de
+service n’entre dans les modèles.
+
+Pour la première ouverture, un responsable utilise **Authentication → Users →
+Send invitation** dans le projet Supabase du club. Il vérifie l’adresse du
+destinataire, récupère l’UUID du compte créé et l’associe à la bonne fiche dans
+l’administration GitHub. Le bouton d’envoi d’invitation n’est pas encore intégré
+à l’administration du site ; il n’existe pas d’association automatique à partir
+d’une adresse e-mail saisie.
+
+Le lien reçu ouvre `/membres/`. Le site retire immédiatement les paramètres
+d’authentification de l’URL, puis attend un clic sur **Continuer** avant de
+vérifier le lien auprès de Supabase. L’adhérent choisit et confirme un mot de
+passe d’au moins 12 caractères. Après confirmation réelle du changement,
+la session temporaire est purgée et l’adhérent revient à la connexion normale.
+Cette session de choix du mot de passe n’accorde aucune autorisation du club.
+Le choix du mot de passe peut donc être terminé même si l’association à la fiche
+reste à faire ; l’accès aux agendas reste refusé jusqu’à cette association.
+
+Le lien **Mot de passe oublié** appelle réellement la récupération Supabase et
+affiche un message neutre, sans révéler si l’adresse correspond à un compte.
+Le retour de récupération utilise le même écran. Les liens expirés, déjà utilisés,
+incomplets ou d’un type non prévu ne donnent jamais accès à un formulaire de
+changement authentifié. Le flux PKCE `code` n’est pas utilisé par cette version ;
+les modèles ci-dessus constituent le parcours prévu. Les retours de session
+dans le fragment d’un lien Supabase classique sont également vérifiés auprès du
+service avant de permettre un changement de mot de passe.
+
+Les jetons restent uniquement en mémoire pendant l’opération. Recharger l’écran
+après nettoyage de l’URL efface ce parcours : rouvrir le lien s’il n’a pas encore
+été utilisé, ou demander une nouvelle récupération. Aucun jeton n’est placé
+dans `localStorage`, `sessionStorage` ou les états de navigation du site.
 
 ## Vérifications avant l’ouverture aux membres
 
@@ -256,5 +307,8 @@ inscription ne purge pas son historique.
 Documentation officielle : [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages),
 [authentification des fonctions Supabase](https://supabase.com/docs/guides/functions/auth),
 [SMTP personnalisé](https://supabase.com/docs/guides/auth/auth-smtp),
+[modèles d’e-mail](https://supabase.com/docs/guides/auth/auth-email-templates),
+[comptes et invitations](https://supabase.com/docs/guides/auth/users),
+[URL de retour](https://supabase.com/docs/guides/auth/redirect-urls),
 [clés Supabase](https://supabase.com/docs/guides/api/api-keys),
 [limites de l’API GitHub](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api).
