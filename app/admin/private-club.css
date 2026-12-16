@@ -26,6 +26,17 @@
 .pvc-filter-chip:hover{background:#2b5b72}
 .pvc-filter-chip>svg{flex-shrink:0}
 .pvc-filter-chip:focus-visible{outline:2px solid #a4dfea;outline-offset:2px}
+.pvc-email-copy{margin-top:16px;padding-top:15px;border-top:1px solid #2d4d60}
+.pvc-email-copy-actions{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;flex-wrap:wrap}
+.pvc-email-copy-actions>p{display:grid;gap:4px;min-width:0;margin:0;font-size:13px;line-height:1.55;color:#a6c5d5}
+.pvc-email-copy-actions strong{font-size:14px;color:#d4edf5;font-weight:650}
+.pvc-email-copy-status{display:flex;align-items:flex-start;gap:7px;margin:0;color:#b9e8d8;font-size:13px;line-height:1.6}
+.pvc-email-copy-status:not(:empty){margin-top:11px}
+.pvc-email-copy-status>svg{flex-shrink:0;margin-top:3px}
+.pvc-email-copy-manual{display:grid;gap:14px;margin-top:15px;padding:15px;border:1px solid #43677a;border-radius:8px;background:#102c3e}
+.pvc-email-copy-manual>p{margin:0;color:#eddbb6;font-size:13px;line-height:1.65}
+.pvc-email-copy-manual textarea{min-width:0;resize:vertical;font-size:14px;line-height:1.65}
+.pvc-email-copy-manual>.adm-text-link{justify-self:start;font-size:13px}
 .pvc-selection-bar{display:flex;align-items:center;gap:10px 15px;flex-wrap:wrap;padding:6px 4px 15px;margin-top:3px}
 .pvc-selection-bar .pvc-check{font-weight:650;min-height:35px}
 .pvc-selection-count{color:#97b9cc;font-size:13px;flex:1;min-width:145px}
@@ -98,6 +109,9 @@
   .pvc-member-filters{padding:14px}
   .pvc-diploma-filter{min-width:0;flex-basis:100%;max-width:none}
   .pvc-diploma-controls{gap:12px}
+  .pvc-email-copy-actions{align-items:flex-start;gap:12px}
+  .pvc-email-copy-actions>.adm-btn{width:100%}
+  .pvc-email-copy-manual{padding:13px}
   .pvc-selection-bar{padding:3px 0 12px;gap:7px 12px}
   .pvc-selection-count{min-width:0}
   .pvc-selection-bar>.adm-btn{min-height:39px}

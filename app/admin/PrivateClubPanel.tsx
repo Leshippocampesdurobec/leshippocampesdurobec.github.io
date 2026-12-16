@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Archive, Check, ChevronDown, Download, FileCheck2, FileText, FolderLock, GraduationCap, KeyRound, LoaderCircle, LockKeyhole, LogOut, Pencil, Plus, RefreshCw, Search, ShieldCheck, Trash2, Upload, Users, X } from 'lucide-react';
+import { Archive, Check, ChevronDown, Copy, Download, FileCheck2, FileText, FolderLock, GraduationCap, KeyRound, LoaderCircle, LockKeyhole, LogOut, Pencil, Plus, RefreshCw, Search, ShieldCheck, Trash2, Upload, Users, X } from 'lucide-react';
 import { GitHubPrivateClubClient, PrivateClubError, PRIVATE_CLUB_MAX_FILE_BYTES, PRIVATE_CLUB_MAX_IMPORT_BYTES, PRIVATE_CLUB_REPOSITORY, getMemberCalendarAccess, matchesMemberDiplomas, previewPrivateMemberImport, validatePrivateDiploma, validatePrivateDocument, validatePrivateMember, validatePrivateMemberImport, type PrivateClubSnapshot, type PrivateDiploma, type PrivateDocument, type PrivateMember, type PrivateMemberImport, type PrivateMemberImportPreview } from '../../lib/github-private-club';
 import { isMemberCalendarConfigured } from '../../lib/calendar-access';
 import './private-club.css';
@@ -253,6 +253,53 @@ export function MemberCalendarAccessFields({ value, diplomas, onChange, connecti
   </section>;
 }
 
+export function FilteredMemberEmails({ members, disabled }: { members: readonly Pick<PrivateMember, 'email'>[]; disabled: boolean }) {
+  const emails = useMemo(() => {
+    const unique = new Map<string, string>();
+    for (const member of members) {
+      const email = member.email.trim();
+      if (email && !unique.has(email.toLowerCase())) unique.set(email.toLowerCase(), email);
+    }
+    return [...unique.values()];
+  }, [members]);
+  const emailText = emails.join('; ');
+  const [copying, setCopying] = useState(false);
+  const [result, setResult] = useState<{ text: string; status: 'copied' | 'manual' } | null>(null);
+  const mounted = useRef(false);
+  const manualCopy = useRef<HTMLTextAreaElement>(null);
+  const currentResult = result?.text === emailText ? result.status : null;
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  useEffect(() => { setResult(null); }, [emailText]);
+  useEffect(() => {
+    if (currentResult === 'manual') { manualCopy.current?.focus(); manualCopy.current?.select(); }
+  }, [currentResult]);
+
+  async function copyEmails() {
+    if (disabled || copying || !emails.length) return;
+    setCopying(true); setResult(null);
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(emailText);
+      if (mounted.current) setResult({ text: emailText, status: 'copied' });
+    } catch {
+      if (mounted.current) setResult({ text: emailText, status: 'manual' });
+    } finally { if (mounted.current) setCopying(false); }
+  }
+
+  return <div className="pvc-email-copy">
+    <div className="pvc-email-copy-actions">
+      <p id="pvc-email-copy-scope"><strong>{emails.length} adresse{emails.length > 1 ? 's' : ''} e-mail</strong><span>Dans les résultats affichés, sans doublons.</span></p>
+      <button type="button" className="adm-btn adm-btn-subtle" aria-describedby="pvc-email-copy-scope" disabled={disabled || copying || !emails.length} onClick={() => void copyEmails()}>{copying ? <LoaderCircle className="pvc-spin" size={17}/> : <Copy size={17}/>} {copying ? 'Copie en cours…' : 'Copier les e-mails'}</button>
+    </div>
+    <p className="pvc-email-copy-status" role="status" aria-live="polite" aria-atomic="true">{currentResult === 'copied' && <><Check size={16}/><span>{emails.length} adresse{emails.length > 1 ? 's' : ''} e-mail copiée{emails.length > 1 ? 's' : ''}. Vous pouvez les coller dans votre messagerie.</span></>}</p>
+    {currentResult === 'manual' && <div className="pvc-email-copy-manual">
+      <p role="alert">La copie automatique n’a pas abouti. Copiez les adresses sélectionnées ci-dessous.</p>
+      <label className="adm-field"><span>Adresses e-mail des résultats affichés</span><textarea ref={manualCopy} readOnly rows={3} value={emailText} spellCheck={false} autoComplete="off" onFocus={event => event.currentTarget.select()}/><small>Sur ordinateur : Ctrl+C ou ⌘C. Sur mobile : maintenez le doigt sur le texte, puis choisissez « Copier ».</small></label>
+      <button type="button" className="adm-text-link" onClick={() => setResult(null)}>Fermer la copie manuelle</button>
+    </div>}
+  </div>;
+}
+
 export function PrivateMembersPanel({ season }: { season: string }) {
   const context = usePrivateClub();
   const [query, setQuery] = useState('');
@@ -388,6 +435,7 @@ export function PrivateMembersPanel({ season }: { season: string }) {
         {diplomaFilter.length > 0 && <><label className="pvc-select"><span>Critère de sélection</span><select aria-label="Correspondance des diplômes" value={diplomaMode} onChange={event => setDiplomaMode(event.target.value as 'any' | 'all')}><option value="any">Au moins un de ces diplômes</option><option value="all">Tous ces diplômes</option></select></label><button type="button" className="adm-text-link" onClick={() => setDiplomaFilter([])}>Effacer les diplômes</button></>}
       </div>
       {diplomaFilter.length > 0 && <div className="pvc-selected-filters" aria-label="Diplômes sélectionnés">{diplomas.filter(diploma => diplomaFilter.includes(diploma.id)).map(diploma => <button type="button" className="pvc-filter-chip" key={diploma.id} onClick={() => setDiplomaFilter(previous => previous.filter(id => id !== diploma.id))} aria-label={'Retirer le filtre ' + diplomaLabel(diploma)}>{diplomaLabel(diploma)}<X size={13}/></button>)}</div>}
+      <FilteredMemberEmails key={context.revision} members={filtered} disabled={context.busy}/>
     </div>
     <div className="pvc-selection-bar">
       <label className="pvc-check"><SelectionCheckbox checked={allSelected} mixed={selectedMembers.length > 0 && !allSelected} onChange={toggleAll} label="Sélectionner tous les résultats" disabled={!filtered.length || context.busy}/><span>{filtered.length} résultat{filtered.length > 1 ? 's' : ''}</span></label>
