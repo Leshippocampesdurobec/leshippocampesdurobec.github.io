@@ -2,7 +2,7 @@
 
 Cette cible publie la vitrine, les actualités publiques et les archives déjà reprises du blog. À la demande du club, **les 123 fichiers d’images récupérés sont provisoirement hébergés avec le site sur GitHub Pages**, soit 8 534 026 octets (environ 8,53 Mo). Cloudinary n’est pas nécessaire pour cette publication.
 
-Le dépôt public est **Durstyone/Hippocampes**, avec **GitHub Actions** comme source Pages. Le site est publié à `https://durstyone.github.io/Hippocampes/`. Ce compte et ce dépôt sont réservés au club.
+Le dépôt public est **Leshippocampesdurobec/leshippocampesdurobec.github.io**, avec **GitHub Actions** comme source Pages. La nouvelle adresse cible du site est `https://leshippocampesdurobec.github.io/`. Ce compte et ce dépôt sont réservés au club.
 
 ## Ce qui fonctionne sur Pages
 
@@ -14,12 +14,16 @@ Le dépôt public est **Durstyone/Hippocampes**, avec **GitHub Actions** comme s
 | Actualités et albums publics supplémentaires | Éditeur Pages CMS connecté ; contenus dans `github-pages/content/news/` et `photos/`. Les anciens fichiers publics restent compatibles. |
 | Images des actualités, fond du site et albums récupérés | Images dans `public/`, déclarées dans `github-pages/local-media.json` et servies par GitHub Pages. |
 | Vidéos éventuelles | Hébergement externe et liens HTTPS. Aucune vidéo locale n’est incluse dans cette version. |
-| Administration du contenu public | Accès `/admin/`, puis Pages CMS connecté avec le compte Durstyone et Hippocampes comme seul dépôt existant sélectionné. |
-| Comptes adhérents, paiements et documents confidentiels | Hors du périmètre du dépôt public et de cette administration. |
+| Administration du contenu public | Formulaires intégrés dans `/admin/`, reliés au dépôt Leshippocampesdurobec/leshippocampesdurobec.github.io. Pages CMS reste disponible pour les collections configurées. |
+| Fiches adhérents et documents confidentiels | Interface intégrée dans `/admin/`, avec accès vérifié par GitHub et stockage dans le dépôt privé Leshippocampesdurobec/Hippocampes-prive. Ces données ne sont jamais incluses dans la publication Pages. |
+| Droits des administrateurs et collaborateurs | Gestion GitHub des collaborateurs et invitations, par dépôt. Le propriétaire gère les accès ; aucun rôle fin par rubrique n’est simulé. |
+| Paiements | Aucun encaissement en ligne intégré. |
 
-Le site public est statique. Son administration passe par `/admin/`, Pages CMS et
-le dépôt **Durstyone/Hippocampes**. Aucun serveur de gestion associative, aucune
-base adhérents ni aucun ancien espace de gestion n’est relié depuis cette version.
+Le site public est statique. Son administration passe par `/admin/` et les API GitHub :
+les contenus publics utilisent **Leshippocampesdurobec/leshippocampesdurobec.github.io**,
+et les dossiers adhérents utilisent **Leshippocampesdurobec/Hippocampes-prive**.
+Pages CMS reste un éditeur complémentaire des contenus publics. Aucun ancien espace
+de gestion hébergé par ChatGPT n’est nécessaire à ce fonctionnement.
 
 Les anciennes images qui n’avaient pas pu être récupérées du blog restent des liens vers leur source.
 
@@ -31,7 +35,8 @@ La configuration publique dans `github-pages/site.config.json` est :
 
 ```json
 {
-  "basePath": "/Hippocampes/",
+  "basePath": "/",
+  "siteUrl": "https://leshippocampesdurobec.github.io/",
   "domain": "",
   "mediaBaseUrl": "",
   "mediaMap": {},
@@ -41,7 +46,8 @@ La configuration publique dans `github-pages/site.config.json` est :
 
 | Clé | Usage |
 | --- | --- |
-| `basePath` | `/Hippocampes/` pour ce site de projet. Le workflow utilise également le chemin retourné par GitHub Pages. |
+| `basePath` | `/` pour ce site de compte, sans sous-dossier. Le workflow utilise également le chemin retourné par GitHub Pages. |
+| `siteUrl` | `https://leshippocampesdurobec.github.io/` pour les constructions locales. GitHub Actions fournit la valeur réelle par `PAGES_SITE_URL`. |
 | `domain` | Vide tant qu’aucun domaine propre n’est configuré. |
 | `mediaBaseUrl` | Base HTTPS facultative pour des médias externalisés en conservant leurs chemins. |
 | `mediaMap` | Correspondance facultative entre les chemins des médias et leurs URL HTTPS externes. |
@@ -86,11 +92,11 @@ npm run check
 
 Le résultat est `outputs/hippocampes-github-pages/www/`. La construction de production copie les images locales déclarées. Elle exige une URL externe uniquement pour les médias requis qui ne sont pas déclarés locaux. Avec les 123 images présentes et déclarées, aucune configuration Cloudinary n’est attendue.
 
-Le workflow `.github/workflows/pages.yml` effectue les contrôles puis transmet uniquement le dossier `www` à Pages. Une modification de `main` déclenche la publication ; un lancement manuel est aussi possible dans **Actions → Publier le site du club sur GitHub Pages → Run workflow**.
+Le workflow `.github/workflows/pages.yml` effectue les contrôles puis transmet uniquement le dossier `www` à Pages. La publication est limitée au dépôt `Leshippocampesdurobec/leshippocampesdurobec.github.io` pour éviter un déploiement avec une identité provisoire. Dans ce dépôt, une modification de `main` déclenche la publication ; un lancement manuel est aussi possible dans **Actions → Publier le site du club sur GitHub Pages → Run workflow**.
 
 Vérifier la réussite du travail **deploy**, puis ouvrir le site. Un contrôle de code réussi ou un travail de publication ignoré ne signifie pas que le site est en ligne. Le message `Publication en attente des médias` reste utile si un futur média n’a ni copie locale déclarée ni URL externe valide.
 
-Les pages d’archives, d’actualités et `/agenda/` disposent de fichiers HTML pour que leurs liens directs fonctionnent. L’agenda possède son titre, sa description, son URL canonique et une entrée dans le sitemap. Les chemins des liens, images et documents tiennent compte de `/Hippocampes/`. `npm run check` vérifie aussi la page physique et les métadonnées de l’agenda.
+Les pages d’archives, d’actualités et `/agenda/` disposent de fichiers HTML pour que leurs liens directs fonctionnent. L’agenda possède son titre, sa description, son URL canonique et une entrée dans le sitemap. Les chemins des liens, images et documents partent de la racine `/`. `npm run check` vérifie aussi la page physique et les métadonnées de l’agenda.
 
 ## 4. Mettre à jour les contenus
 
@@ -100,7 +106,7 @@ Les pages d’archives, d’actualités et `/agenda/` disposent de fichiers HTML
 - La présentation, les coordonnées, les horaires, l’agenda, les cartes historiques et la FAQ utilisent `github-pages/content/site-settings.json`.
 - Les anciens fichiers `public-club.json` et `public-media.json` restent pris en charge. Les identifiants des nouvelles entrées viennent du nom de fichier ; le renommage est désactivé dans l’éditeur pour préserver les liens.
 
-Le [guide d’administration](ADMINISTRATION.md) décrit l’usage quotidien et les permissions approuvées. Pages CMS est activé depuis le 28 novembre 2026 avec Hippocampes comme seul dépôt existant sélectionné. Les images du calendrier et des trois récits d’accueil sont sélectionnables dans la bibliothèque `public/images/publications/` ; leurs originaux restent conservés pour les archives.
+Le [guide d’administration](ADMINISTRATION.md) décrit l’usage quotidien et les permissions approuvées. Pages CMS avait été activé le 28 novembre 2026 sur le dépôt du club. Après le changement de nom, vérifier son autorisation sur leshippocampesdurobec.github.io. Les images du calendrier et des trois récits d’accueil sont sélectionnables dans la bibliothèque `public/images/publications/` ; leurs originaux restent conservés pour les archives.
 
 ### Calendrier de saison
 
@@ -147,7 +153,7 @@ Une fois le domaine choisi et acheté au nom du club :
 
 1. Vérifier sa propriété dans les réglages Pages du compte GitHub du club avec l’enregistrement TXT fourni par GitHub.
 2. Renseigner le domaine dans **Settings → Pages → Custom domain**, ainsi que dans `domain` pour la construction du site. Un domaine propre utilise le chemin racine `/`.
-3. Chez le registrar, appliquer les enregistrements indiqués par GitHub : `CNAME` de `www` vers `durstyone.github.io` et enregistrements `A` ou `ALIAS`/`ANAME` appropriés pour le domaine sans `www`. La cible CNAME ne contient pas `/Hippocampes/`.
+3. Chez le registrar, appliquer les enregistrements indiqués par GitHub : `CNAME` de `www` vers `leshippocampesdurobec.github.io` et enregistrements `A` ou `ALIAS`/`ANAME` appropriés pour le domaine sans `www`. La cible CNAME ne contient aucun chemin.
 4. Une fois les DNS et le certificat prêts, vérifier **Enforce HTTPS** et contrôler les liens directs ainsi que les images.
 
 La messagerie sur le domaine est un service distinct de GitHub Pages. Si une messagerie existe déjà, conserver ses enregistrements MX/TXT.

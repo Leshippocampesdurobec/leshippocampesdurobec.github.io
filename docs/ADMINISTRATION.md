@@ -2,17 +2,17 @@
 
 ## Une interface de gestion dans le site
 
-Le bouton **Administration** ouvre [l’espace d’administration du club](https://durstyone.github.io/Hippocampes/admin/). Il regroupe le tableau de bord, les adhérents, les documents publics et privés, les actualités, la photothèque, l’agenda, les informations du club et les accès des responsables. Les listes et formulaires s’utilisent dans cette interface ; les contenus sont enregistrés dans **Durstyone/Hippocampes**, branche **main**, puis publiés par GitHub Pages.
+Le bouton **Administration** ouvre [l’espace d’administration du club](https://leshippocampesdurobec.github.io/admin/). Il regroupe le tableau de bord, les adhérents, les diplômes, les documents publics et privés, les actualités, la photothèque, l’agenda, les informations du club et les accès des responsables. Les contenus publics sont enregistrés dans **Leshippocampesdurobec/leshippocampesdurobec.github.io**, branche **main**, puis publiés par GitHub Pages. Les membres, diplômes et pièces nominatives utilisent exclusivement **Leshippocampesdurobec/Hippocampes-prive**.
 
-Le lien **Voir le site** reste accessible et ouvre toujours [le site public](https://durstyone.github.io/Hippocampes/).
+Le lien **Voir le site** reste accessible et ouvre toujours [le site public](https://leshippocampesdurobec.github.io/).
 
 ## Se connecter pour enregistrer
 
 La consultation des contenus publics ne demande aucune connexion. Les données affichées au chargement correspondent à la dernière version publiée. Pour enregistrer directement depuis cette administration, utiliser un **jeton personnel GitHub à permissions fines** (*fine-grained personal access token*) :
 
-1. Se connecter à GitHub avec le compte du club **Durstyone**.
+1. Se connecter à GitHub avec le compte du club **Leshippocampesdurobec**.
 2. Dans les paramètres GitHub, ouvrir **Developer settings → Personal access tokens → Fine-grained tokens**.
-3. Créer un jeton avec **Durstyone** comme propriétaire, choisir **Only select repositories** et sélectionner **Hippocampes** pour le site et **Hippocampes-prive** pour les dossiers du club.
+3. Créer un jeton avec **Leshippocampesdurobec** comme propriétaire, choisir **Only select repositories** et sélectionner **leshippocampesdurobec.github.io** pour le site et **Hippocampes-prive** pour les dossiers du club.
 4. Autoriser **Repository permissions → Contents → Read and write**. La lecture des métadonnées du dépôt est ajoutée automatiquement par GitHub ; aucune permission de workflow n’est nécessaire. La rubrique séparée **Accès et droits**, réservée au propriétaire, demande aussi **Administration → Read and write** pour gérer les invitations.
 5. Copier le jeton dans le champ de connexion de l’administration et valider. L’identité retournée par GitHub est affichée après vérification.
 
@@ -28,15 +28,33 @@ GitHub ne permet pas à un collaborateur d’utiliser un jeton à accès fin sur
 
 ## Adhérents
 
-La rubrique **Adhérents** gère les coordonnées, la saison, le niveau, les groupes, le statut du dossier, la réception du formulaire d’adhésion, le numéro et l’échéance de la licence, l’échéance du CACI et le contact d’urgence. Ne pas y renseigner de diagnostic ni les réponses d’un questionnaire médical.
+La rubrique **Adhérents** gère l’identité, la date de naissance, les coordonnées, l’adresse, la saison, les diplômes, les formations en préparation, les groupes, le statut du dossier, la réception du formulaire d’adhésion, le numéro et l’échéance de la licence, l’assurance, l’échéance du CACI et le contact d’urgence. Ne pas y renseigner de diagnostic ni les réponses d’un questionnaire médical.
 
-La liste est recherchable, filtrable et exportable en CSV. Une fiche peut être archivée puis rétablie. Ses documents sont consultables depuis la fiche. Les données ne sont chargées qu’après autorisation sur le dépôt privé **Durstyone/Hippocampes-prive**, et sont effacées de la mémoire de l’interface à la déconnexion.
+La liste est recherchable, filtrable par diplôme et exportable en CSV à la demande de l’administrateur. Une fiche peut être archivée puis rétablie. Ses documents sont consultables depuis la fiche. Les données ne sont chargées qu’après vérification par GitHub de l’accès administrateur sur le dépôt privé **Leshippocampesdurobec/Hippocampes-prive**, et sont effacées de la mémoire de l’interface à la déconnexion.
 
-Aucun jeu de faux adhérents n’est préchargé. L’audit de la base de l’ancien espace effectué le 28 novembre 2026 n’a trouvé aucune fiche adhérent ni pièce jointe enregistrée à migrer.
+L’accès **Administrateur des adhérents** correspond au propriétaire et aux comptes explicitement autorisés en écriture sur le dépôt privé. Un éditeur du site public et un membre ordinaire ne reçoivent pas cet accès automatiquement. La fonction associative renseignée dans une fiche ne donne aucun droit de connexion.
+
+## Créer et affecter des diplômes
+
+Le catalogue des diplômes est commun aux fiches et reste privé. Il peut commencer vide : aucun diplôme n’est déduit automatiquement d’un niveau ancien, d’un code d’export ou d’une formation en préparation.
+
+1. Dans **Adhérents → Diplômes**, choisir **Créer un diplôme**, saisir son nom, sa catégorie et une description facultative, puis enregistrer.
+2. Ouvrir une fiche membre et cocher un ou plusieurs diplômes. La création d’un nouveau diplôme depuis la fiche permet de le créer et de l’affecter au même enregistrement.
+3. Pour une affectation en groupe, cocher les membres souhaités dans la liste puis choisir **Affecter un diplôme**. L’ajout conserve leurs autres diplômes. Un retrait enlève uniquement les diplômes choisis.
+4. Le catalogue permet de modifier le nom, la catégorie et la description. Le même identifiant reste attaché aux membres, ce qui évite de perdre leurs affectations lors d’un renommage.
+5. Supprimer un diplôme retire aussi ses affectations des fiches, dans une seule opération. L’écran indique le nombre de membres concernés avant confirmation. Les versions antérieures restent dans l’historique privé GitHub.
+
+Les filtres acceptent un ou plusieurs diplômes : **Au moins un** sélectionne les membres possédant l’un des diplômes cochés ; **Tous** retient ceux qui les possèdent tous. Un filtre permet également de retrouver les membres sans diplôme renseigné. La sélection des résultats sert à l’affectation en groupe ou à l’export privé.
+
+## Importer des membres
+
+L’import privé accepte un fichier JSON normalisé avec les membres et, si le fichier en contient explicitement, un catalogue de diplômes. L’aperçu indique les fiches à ajouter et les doublons détectés avant enregistrement. L’import ajoute les nouvelles fiches et conserve celles qui existent déjà ; il ne remplace pas leurs données. Les licences et l’identité servent à identifier les doublons, jamais une adresse email familiale seule.
+
+Le fichier transmis le 16 décembre 2026 est repris sans attribuer de diplôme, conformément à la demande du club. Les codes présents dans l’export restent de simples informations source. La saison et les validations absentes ne sont pas inventées ; les dates CACI dont la nature est ambiguë restent à vérifier dans les notes administratives. Aucun registre membre ni fichier d’import n’est enregistré dans le dépôt public.
 
 ## Documents publics et dossier d’adhésion
 
-La page [Documents](https://durstyone.github.io/Hippocampes/documents/) regroupe les formulaires vierges et les ressources publiques. Le dossier officiel **2026–2027** déjà présent dans les archives est proposé directement : six pages, à imprimer et compléter. Il comprend la feuille d’inscription, la charte et les documents médicaux vierges. Le bouton de la page **Le club** suit la fiche d’adhésion de la saison.
+La page [Documents](https://leshippocampesdurobec.github.io/documents/) regroupe les formulaires vierges et les ressources publiques. Le dossier officiel **2026–2027** déjà présent dans les archives est proposé directement : six pages, à imprimer et compléter. Il comprend la feuille d’inscription, la charte et les documents médicaux vierges. Le bouton de la page **Le club** suit la fiche d’adhésion de la saison.
 
 Dans **Documents → Documents publics**, ajouter ou modifier une fiche, importer un PDF de 5 Mio maximum ou choisir un document déjà présent. Confirmer que le document est destiné à tous les visiteurs avant sa publication. Les fiches sont enregistrées dans `github-pages/content/documents/` ; les nouveaux PDF sont dans `public/documents/fichiers/`. Le PDF et sa fiche sont enregistrés ensemble. Retirer une fiche de la page ne purge pas son fichier ni l’historique GitHub.
 
@@ -48,12 +66,12 @@ Le rattachement à un adhérent sert au classement : il ne crée pas un accès p
 
 ## Accès et droits
 
-Cette rubrique est réservée au propriétaire **Durstyone**. Elle vérifie le compte GitHub du destinataire, affiche les accès et invitations existants et permet d’inviter un responsable ou de retirer un accès après confirmation.
+Cette rubrique est réservée au propriétaire **Leshippocampesdurobec**. Elle vérifie le compte GitHub du destinataire, affiche les accès et invitations existants et permet d’inviter un responsable ou de retirer un accès après confirmation.
 
 Les deux périmètres correspondent aux permissions **réelles** de GitHub :
 
-- **Site et code** : écriture dans `Durstyone/Hippocampes`, y compris les contenus, les fichiers sources et le logiciel d’administration. Réserver cet accès à une personne de confiance, car elle peut modifier le code utilisé par les autres responsables.
-- **Dossiers privés** : lecture et écriture dans `Durstyone/Hippocampes-prive`, comprenant tous les adhérents, les documents et leur historique.
+- **Site et code** : écriture dans `Leshippocampesdurobec/leshippocampesdurobec.github.io`, y compris les contenus, les fichiers sources et le logiciel d’administration. Réserver cet accès à une personne de confiance, car elle peut modifier le code utilisé par les autres responsables.
+- **Dossiers privés** : lecture et écriture dans `Leshippocampesdurobec/Hippocampes-prive`, comprenant tous les adhérents, les documents et leur historique.
 
 Un compte personnel GitHub distingue propriétaire et collaborateurs. Cette architecture ne fournit pas de rôle « actualités seulement », de lecture seule du dépôt privé ou de restriction par adhérent. Les rôles fins et les comptes autonomes des adhérents nécessitent une autre couche d’authentification et de permissions. Ajouter un accès à chacun des deux dépôts est une opération distincte ; l’interface indique les éventuels résultats partiels.
 
@@ -105,7 +123,7 @@ Les changements saisis dans un formulaire mais non enregistrés restent dans l�
 
 ## Pages CMS reste disponible
 
-L’[éditeur Pages CMS existant](https://app.pagescms.org/durstyone/hippocampes/main/file/site) reste un autre moyen de modifier les mêmes contenus. Il utilise sa propre connexion GitHub et sa configuration `.pages.yml`. Les modifications effectuées dans l’un des éditeurs doivent être rechargées dans l’autre avant de poursuivre sur le même fichier.
+L’[éditeur Pages CMS existant](https://app.pagescms.org/leshippocampesdurobec/leshippocampesdurobec.github.io/main/file/site) reste un autre moyen de modifier les mêmes contenus. Il utilise sa propre connexion GitHub et sa configuration `.pages.yml`. Les modifications effectuées dans l’un des éditeurs doivent être rechargées dans l’autre avant de poursuivre sur le même fichier.
 
 ## Périmètre et conservation
 
