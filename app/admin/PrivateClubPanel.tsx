@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Archive, Download, FileCheck2, FileText, FolderLock, KeyRound, LoaderCircle, LockKeyhole, LogOut, Pencil, Plus, RefreshCw, Search, ShieldCheck, Upload, UserRound, Users, X } from 'lucide-react';
-import { GitHubPrivateClubClient, PRIVATE_CLUB_MAX_FILE_BYTES, PRIVATE_CLUB_REPOSITORY, validatePrivateDocument, validatePrivateMember, type PrivateClubSnapshot, type PrivateDocument, type PrivateMember } from '../../lib/github-private-club';
+import { Archive, Check, ChevronDown, Download, FileCheck2, FileText, FolderLock, GraduationCap, KeyRound, LoaderCircle, LockKeyhole, LogOut, Pencil, Plus, RefreshCw, Search, ShieldCheck, Trash2, Upload, Users, X } from 'lucide-react';
+import { GitHubPrivateClubClient, PrivateClubError, PRIVATE_CLUB_MAX_FILE_BYTES, PRIVATE_CLUB_MAX_IMPORT_BYTES, PRIVATE_CLUB_REPOSITORY, matchesMemberDiplomas, previewPrivateMemberImport, validatePrivateDiploma, validatePrivateDocument, validatePrivateMember, validatePrivateMemberImport, type PrivateClubSnapshot, type PrivateDiploma, type PrivateDocument, type PrivateMember, type PrivateMemberImport, type PrivateMemberImportPreview } from '../../lib/github-private-club';
 import './private-club.css';
 
 type CommitResult = { sha: string; url: string };
@@ -81,6 +81,12 @@ export function PrivateClubProvider({ children }: { children: ReactNode }) {
     generation.current++; pendingClient.current?.destroy(); pendingClient.current = null; client.current?.destroy(); client.current = null;
     lock.current = false; setConnecting(false); setBusy(false); setSnapshot(null); setIdentity(''); setError(''); setNotice(''); setRevision(value => value + 1);
   }
+  function rejectPrivateSession(failure: unknown) {
+    if (!(failure instanceof PrivateClubError) || !['authentication', 'permission', 'privacy', 'not-found'].includes(failure.code)) return false;
+    const message = errorText(failure);
+    disconnect(); setError(message);
+    return true;
+  }
   async function reload() {
     if (lock.current || !client.current) return false;
     const api = client.current; const currentGeneration = generation.current;
@@ -89,7 +95,7 @@ export function PrivateClubProvider({ children }: { children: ReactNode }) {
       const current = await api.load();
       if (currentGeneration !== generation.current) return false;
       setSnapshot(current); setNotice('Les dossiers privés ont été actualisés.'); return true;
-    } catch (failure) { if (currentGeneration === generation.current) setError(errorText(failure)); return false; }
+    } catch (failure) { if (currentGeneration === generation.current && !rejectPrivateSession(failure)) setError(errorText(failure)); return false; }
     finally { if (currentGeneration === generation.current) { lock.current = false; setBusy(false); } }
   }
   async function run(operation: PrivateOperation, message: string) {
@@ -101,9 +107,9 @@ export function PrivateClubProvider({ children }: { children: ReactNode }) {
       if (currentGeneration !== generation.current) return false;
       setNotice(message);
       try { const current = await api.load(); if (currentGeneration === generation.current) setSnapshot(current); }
-      catch { if (currentGeneration === generation.current) setNotice(`${message} Actualisez pour retrouver la dernière version.`); }
+      catch (failure) { if (currentGeneration === generation.current && !rejectPrivateSession(failure)) setNotice(`${message} Actualisez pour retrouver la dernière version.`); }
       return currentGeneration === generation.current;
-    } catch (failure) { if (currentGeneration === generation.current) setError(errorText(failure)); return false; }
+    } catch (failure) { if (currentGeneration === generation.current && !rejectPrivateSession(failure)) setError(errorText(failure)); return false; }
     finally { if (currentGeneration === generation.current) { lock.current = false; setBusy(false); } }
   }
   async function download(document: PrivateDocument) {
@@ -113,7 +119,7 @@ export function PrivateClubProvider({ children }: { children: ReactNode }) {
     try {
       const blob = await api.downloadDocument(document.id, snapshot);
       if (currentGeneration === generation.current) downloadBlob(blob, document.filename);
-    } catch (failure) { if (currentGeneration === generation.current) setError(errorText(failure)); }
+    } catch (failure) { if (currentGeneration === generation.current && !rejectPrivateSession(failure)) setError(errorText(failure)); }
     finally { if (currentGeneration === generation.current) { lock.current = false; setBusy(false); } }
   }
   return <PrivateClubContext.Provider value={{ connected: !!snapshot && !!client.current, connecting, busy, snapshot, identity, error, notice, revision, connect, disconnect, reload, run, download, clearMessages: () => { setError(''); setNotice(''); } }}>{children}</PrivateClubContext.Provider>;
@@ -161,76 +167,350 @@ function PrivateAccess() {
   }
   return <section className="pvc-access adm-panel" aria-labelledby="pvc-access-title">
     <span className="pvc-access-icon"><FolderLock size={29}/></span>
-    <div><p className="adm-eyebrow">GESTION PRIVÉE DU CLUB</p><h2 id="pvc-access-title">Retrouver les dossiers des adhérents</h2><p>Les fiches et les pièces nominatives sont conservées dans le dépôt privé du club. Elles deviennent accessibles ici après connexion à GitHub.</p></div>
+    <div><p className="adm-eyebrow">ADMINISTRATION PRIVÉE</p><h2 id="pvc-access-title">Les dossiers du club, réservés aux administrateurs</h2><p>Connectez un compte autorisé à administrer les dossiers privés pour consulter les membres, leurs diplômes et leurs documents.</p></div>
     <form onSubmit={submit} className="pvc-connect-form">
-      <Field label="Jeton d’accès GitHub" hint="Propriétaire Durstyone : jeton à accès fin, Contents en lecture et écriture sur Hippocampes-prive. Collaborateur invité : jeton classique après acceptation de l’invitation."><input type="password" autoComplete="off" spellCheck={false} required value={token} maxLength={270} placeholder="Jeton personnel GitHub" disabled={context.connecting} onChange={event => setToken(event.target.value)} /></Field>
+      <Field label="Jeton d’accès GitHub" hint="Propriétaire Leshippocampesdurobec : jeton à accès fin, Contents en lecture et écriture sur Hippocampes-prive. Collaborateur invité : jeton classique après acceptation de l’invitation."><input type="password" autoComplete="off" spellCheck={false} required value={token} maxLength={270} placeholder="Jeton personnel GitHub" disabled={context.connecting} onChange={event => setToken(event.target.value)} /></Field>
       {(localError || context.error) && <p className="pvc-message pvc-error" role="alert">{localError || context.error}</p>}
       <button className="adm-btn" type="submit" disabled={context.connecting || !token.trim()}>{context.connecting ? <LoaderCircle className="pvc-spin" size={18}/> : <KeyRound size={18}/>} {context.connecting ? 'Connexion…' : 'Ouvrir l’espace privé'}</button>
     </form>
-    <details className="pvc-help"><summary>Comment activer cet accès ?</summary><ol><li>Avec le compte propriétaire Durstyone, créez un jeton à accès fin.</li><li>Choisissez le dépôt privé <strong>Hippocampes-prive</strong> et l’autorisation <strong>Contents : Read and write</strong>. Ajoutez aussi <strong>Hippocampes</strong> pour le contenu public.</li><li>Collez ce jeton dans ce formulaire. Il reste uniquement en mémoire dans cet onglet et disparaît à la déconnexion.</li></ol><p><strong>Compte collaborateur invité :</strong> GitHub exige un jeton classique avec le périmètre <code>repo</code> pour un dépôt personnel appartenant à quelqu’un d’autre. Cette permission peut aussi couvrir vos autres dépôts privés. Utilisez une durée courte et révoquez le jeton après usage.</p><div className="pvc-actions"><a href={TOKEN_HELP} target="_blank" rel="noopener noreferrer" className="adm-text-link">Guide GitHub</a><a href={REPOSITORY_URL} target="_blank" rel="noopener noreferrer" className="adm-text-link">Dépôt privé du club</a></div></details>
+    <details className="pvc-help"><summary>Comment activer cet accès ?</summary><ol><li>Avec le compte propriétaire Leshippocampesdurobec, créez un jeton à accès fin.</li><li>Choisissez le dépôt privé <strong>Hippocampes-prive</strong> et l’autorisation <strong>Contents : Read and write</strong>. Ajoutez aussi <strong>leshippocampesdurobec.github.io</strong> pour le contenu public.</li><li>Collez ce jeton dans ce formulaire. Il reste uniquement en mémoire dans cet onglet et disparaît à la déconnexion.</li></ol><p><strong>Compte collaborateur invité :</strong> GitHub exige un jeton classique avec le périmètre <code>repo</code> pour un dépôt personnel appartenant à quelqu’un d’autre. Cette permission peut aussi couvrir vos autres dépôts privés. Utilisez une durée courte et révoquez le jeton après usage.</p><div className="pvc-actions"><a href={TOKEN_HELP} target="_blank" rel="noopener noreferrer" className="adm-text-link">Guide GitHub</a><a href={REPOSITORY_URL} target="_blank" rel="noopener noreferrer" className="adm-text-link">Dépôt privé du club</a></div></details>
   </section>;
 }
 function PrivateToolbar() {
   const context = usePrivateClub();
-  return <div className="pvc-session"><div><LockKeyhole size={17}/><span>Espace privé <strong>{context.identity}</strong></span></div><div className="pvc-actions"><button className="adm-btn adm-btn-subtle adm-btn-small" disabled={context.busy} onClick={() => void context.reload()}><RefreshCw size={15}/>Actualiser</button><button className="adm-btn adm-btn-subtle adm-btn-small" disabled={context.busy} onClick={context.disconnect}><LogOut size={15}/>Déconnecter</button></div></div>;
+  if (!context.connected) return null;
+  return <div className="pvc-session"><div><LockKeyhole size={17}/><span>Administrateur <strong>{context.identity}</strong></span></div><div className="pvc-actions"><button className="adm-btn adm-btn-subtle adm-btn-small" disabled={context.busy} onClick={() => void context.reload()}><RefreshCw size={15}/>Actualiser</button><button className="adm-btn adm-btn-subtle adm-btn-small" disabled={context.busy} onClick={context.disconnect}><LogOut size={15}/>Déconnecter</button></div></div>;
 }
 function EmptyState({ title, children }: { title: string; children: ReactNode }) { return <div className="pvc-empty"><Users size={34}/><h3>{title}</h3><p>{children}</p></div>; }
 function newMember(season: string): PrivateMember {
-  return { id: crypto.randomUUID(), firstName: '', lastName: '', email: '', phone: '', emergencyContact: '', level: '', role: 'member', groups: [], caciExpiry: '', licenseExpiry: '', licenseNumber: '', status: 'pending', season, membershipFormReceived: false, notes: '', archived: false, updatedAt: new Date().toISOString() };
+  return {
+    id: crypto.randomUUID(), firstName: '', lastName: '', salutation: '', birthDate: '', email: '',
+    phone: '', secondaryPhone: '', address: '', postalCode: '', city: '', country: '',
+    emergencyContact: '', level: '', diplomaIds: [], training: [], role: 'member', groups: [],
+    caciExpiry: '', licenseExpiry: '', licenseNumber: '', insurance: '', status: 'pending', season,
+    membershipFormReceived: false, notes: '', archived: false, updatedAt: new Date().toISOString(),
+  };
 }
-type MemberDraft = { value: PrivateMember; base: PrivateClubSnapshot; original: string; groupsText: string; originalGroupsText: string; isNew: boolean };
+type MemberDraft = {
+  value: PrivateMember; base: PrivateClubSnapshot; original: string;
+  groupsText: string; originalGroupsText: string; trainingText: string; originalTrainingText: string; isNew: boolean; newDiplomas: PrivateDiploma[];
+};
+const EMPTY_MEMBERS: PrivateMember[] = [];
+function searchText(value: string) { return value.normalize('NFKD').replace(/\p{M}/gu, '').replace(/\s+/gu, ' ').toLocaleLowerCase('fr-FR').trim(); }
+function diplomaLabel(diploma: PrivateDiploma) { return diploma.name + (diploma.category ? ' · ' + diploma.category : ''); }
+function SelectionCheckbox({ checked, mixed = false, onChange, label, disabled = false }: { checked: boolean; mixed?: boolean; onChange: () => void; label: string; disabled?: boolean }) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (ref.current) ref.current.indeterminate = mixed; }, [mixed]);
+  return <input ref={ref} type="checkbox" checked={checked} aria-checked={mixed ? 'mixed' : checked} aria-label={label} disabled={disabled} onChange={onChange}/>;
+}
 
 export function PrivateMembersPanel({ season }: { season: string }) {
   const context = usePrivateClub();
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('all');
   const [showArchived, setShowArchived] = useState(false);
+  const [diplomaFilter, setDiplomaFilter] = useState<string[]>([]);
+  const [diplomaMode, setDiplomaMode] = useState<'any' | 'all'>('any');
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [editor, setEditor] = useState<MemberDraft | null>(null);
   const [localError, setLocalError] = useState('');
   const [memberDocuments, setMemberDocuments] = useState<string | null>(null);
-  const dirty = !!editor && (JSON.stringify(editor.value) !== editor.original || editor.groupsText !== editor.originalGroupsText);
+  const [catalogueOpen, setCatalogueOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [assignment, setAssignment] = useState<{ memberIds: string[]; base: PrivateClubSnapshot } | null>(null);
+  const [inlineDiploma, setInlineDiploma] = useState<PrivateDiploma | null>(null);
+  const [inlineNotice, setInlineNotice] = useState('');
+  const dirty = !!editor && (JSON.stringify(editor.value) !== editor.original || editor.groupsText !== editor.originalGroupsText || editor.trainingText !== editor.originalTrainingText || !!(inlineDiploma?.name || inlineDiploma?.category || inlineDiploma?.description));
   useUnsavedGuard(dirty || context.busy);
-  useEffect(() => { setEditor(null); setLocalError(''); setMemberDocuments(null); setQuery(''); setStatus('all'); setShowArchived(false); }, [context.revision]);
-  const members = context.snapshot?.members || [];
-  const filtered = useMemo(() => members.filter(member => member.archived === showArchived && (status === 'all' || member.status === status) && `${member.firstName} ${member.lastName} ${member.email} ${member.phone} ${member.licenseNumber} ${member.groups.join(' ')}`.toLocaleLowerCase('fr').includes(query.toLocaleLowerCase('fr'))).sort((a, b) => `${a.lastName} ${a.firstName}`.localeCompare(`${b.lastName} ${b.firstName}`, 'fr')), [members, query, status, showArchived]);
+  useEffect(() => {
+    setEditor(null); setLocalError(''); setMemberDocuments(null); setQuery(''); setStatus('all'); setShowArchived(false);
+    setDiplomaFilter([]); setDiplomaMode('any'); setSelectedIds(new Set()); setCatalogueOpen(false); setImportOpen(false); setAssignment(null); setInlineDiploma(null); setInlineNotice('');
+  }, [context.revision]);
+  const members = context.snapshot?.members || EMPTY_MEMBERS;
+  const diplomas = useMemo(() => [...(context.snapshot?.diplomas || [])].sort((a, b) => a.category.localeCompare(b.category, 'fr') || a.name.localeCompare(b.name, 'fr', { numeric: true })), [context.snapshot]);
+  useEffect(() => {
+    const known = new Set(diplomas.map(diploma => diploma.id));
+    setDiplomaFilter(previous => previous.every(id => known.has(id)) ? previous : previous.filter(id => known.has(id)));
+  }, [diplomas]);
+  useEffect(() => { setSelectedIds(new Set()); }, [query, status, showArchived, diplomaFilter, diplomaMode]);
+  const filtered = useMemo(() => members.filter(member => {
+    if (member.archived !== showArchived || (status !== 'all' && member.status !== status) || !matchesMemberDiplomas(member, diplomaFilter, diplomaMode)) return false;
+    const diplomaNames = diplomas.filter(diploma => member.diplomaIds.includes(diploma.id)).map(diplomaLabel).join(' ');
+    return searchText([member.firstName, member.lastName, member.email, member.phone, member.secondaryPhone, member.licenseNumber, member.city, ...member.groups, diplomaNames].join(' ')).includes(searchText(query));
+  }).sort((a, b) => (a.lastName + ' ' + a.firstName).localeCompare(b.lastName + ' ' + b.firstName, 'fr')), [members, query, status, showArchived, diplomas, diplomaFilter, diplomaMode]);
+  const selectedMembers = filtered.filter(member => selectedIds.has(member.id));
+  const allSelected = filtered.length > 0 && selectedMembers.length === filtered.length;
+  const groupedDiplomas = useMemo(() => {
+    const groups = new Map<string, PrivateDiploma[]>();
+    for (const diploma of diplomas) { const category = diploma.category || 'Autres diplômes'; groups.set(category, [...(groups.get(category) || []), diploma]); }
+    return [...groups.entries()];
+  }, [diplomas]);
+  const editorDiplomas = useMemo(() => [...diplomas, ...(editor?.newDiplomas || [])].sort((a, b) => a.category.localeCompare(b.category, 'fr') || a.name.localeCompare(b.name, 'fr', { numeric: true })), [diplomas, editor?.newDiplomas]);
+  const editorGroupedDiplomas = useMemo(() => {
+    const groups = new Map<string, PrivateDiploma[]>();
+    for (const diploma of editorDiplomas) { const category = diploma.category || 'Autres diplômes'; groups.set(category, [...(groups.get(category) || []), diploma]); }
+    return [...groups.entries()];
+  }, [editorDiplomas]);
   if (!context.connected || !context.snapshot) return <PrivateAccess/>;
   const snapshot = context.snapshot;
   const active = members.filter(member => !member.archived);
-  function open(value?: PrivateMember) { const next = copy(value || newMember(season)); context.clearMessages(); setLocalError(''); setEditor({ value: next, original: JSON.stringify(next), base: snapshot, groupsText: next.groups.join(', '), originalGroupsText: next.groups.join(', '), isNew: !value }); }
-  function close() { if (context.busy) return; if (dirty && !window.confirm('Quitter cette fiche sans enregistrer ?')) return; setEditor(null); setLocalError(''); }
+  const hasFilters = !!query || status !== 'all' || diplomaFilter.length > 0;
+  function open(value?: PrivateMember) {
+    const next = copy(value || newMember(season)); context.clearMessages(); setLocalError(''); setInlineDiploma(null); setInlineNotice('');
+    setEditor({ value: next, original: JSON.stringify(next), base: snapshot, groupsText: next.groups.join(', '), originalGroupsText: next.groups.join(', '), trainingText: next.training.join('\n'), originalTrainingText: next.training.join('\n'), isNew: !value, newDiplomas: [] });
+  }
+  function close() { if (context.busy) return; if (dirty && !window.confirm('Quitter cette fiche sans enregistrer ?')) return; setEditor(null); setLocalError(''); setInlineDiploma(null); setInlineNotice(''); }
   function set<K extends keyof PrivateMember>(key: K, value: PrivateMember[K]) { if (editor) setEditor({ ...editor, value: { ...editor.value, [key]: value } }); }
+  function toggleDiploma(id: string) { if (editor) set('diplomaIds', editor.value.diplomaIds.includes(id) ? editor.value.diplomaIds.filter(value => value !== id) : [...editor.value.diplomaIds, id]); setInlineNotice(''); }
+  function toggleSelection(id: string) { setSelectedIds(previous => { const next = new Set(previous); if (next.has(id)) next.delete(id); else next.add(id); return next; }); }
+  function toggleAll() { setSelectedIds(allSelected ? new Set() : new Set(filtered.map(member => member.id))); }
+  function beginInlineDiploma() { setInlineDiploma({ id: crypto.randomUUID(), name: '', category: '', description: '', updatedAt: new Date().toISOString() }); setInlineNotice(''); setLocalError(''); }
+  function addInlineDiploma() {
+    if (!editor || !inlineDiploma) return;
+    setLocalError('');
+    try {
+      const diploma = validatePrivateDiploma(inlineDiploma);
+      const existing = editorDiplomas.find(item => searchText(item.name) === searchText(diploma.name) && searchText(item.category) === searchText(diploma.category));
+      const selectedId = existing?.id || diploma.id;
+      setEditor({ ...editor, value: { ...editor.value, diplomaIds: [...new Set([...editor.value.diplomaIds, selectedId])] }, newDiplomas: existing ? editor.newDiplomas : [...editor.newDiplomas, diploma] });
+      setInlineDiploma(null);
+      setInlineNotice(existing ? 'Ce diplôme existe déjà : il est sélectionné sur la fiche.' : 'Le diplôme sera créé et attribué lors de l’enregistrement de cette fiche.');
+    } catch (failure) { setLocalError(errorText(failure)); }
+  }
   async function save(event: FormEvent) {
     event.preventDefault(); if (!editor) return; setLocalError('');
-    try { const value = validatePrivateMember({ ...editor.value, groups: editor.groupsText.split(',').map(value => value.trim()).filter(Boolean) }); if (await context.run(client => client.saveMember(value, editor.base), 'Fiche adhérent enregistrée dans l’espace privé.')) setEditor(null); }
-    catch (failure) { setLocalError(errorText(failure)); }
+    try {
+      if (inlineDiploma && (inlineDiploma.name || inlineDiploma.category || inlineDiploma.description)) throw new Error('Ajoutez le nouveau diplôme à la fiche, ou annulez sa création avant d’enregistrer.');
+      const value = validatePrivateMember({ ...editor.value, groups: editor.groupsText.split(',').map(value => value.trim()).filter(Boolean), training: editor.trainingText.split('\n').map(value => value.trim()).filter(Boolean) });
+      const newDiplomas = editor.newDiplomas.filter(diploma => value.diplomaIds.includes(diploma.id));
+      if (await context.run(client => client.saveMember(value, editor.base, newDiplomas), 'Fiche adhérent enregistrée dans l’espace privé.')) { setEditor(null); setInlineDiploma(null); setInlineNotice(''); }
+    } catch (failure) { setLocalError(errorText(failure)); }
   }
   async function archive(member: PrivateMember) {
     const action = member.archived ? 'rétablir' : 'archiver';
-    if (!window.confirm(`Voulez-vous ${action} la fiche de ${memberName(member)} ? ${member.archived ? '' : 'Elle restera consultable dans les archives.'}`)) return;
+    if (!window.confirm('Voulez-vous ' + action + ' la fiche de ' + memberName(member) + ' ? ' + (member.archived ? '' : 'Elle restera consultable dans les archives.'))) return;
     await context.run(client => client.archiveMember(member.id, !member.archived, snapshot), member.archived ? 'Fiche rétablie dans les adhérents.' : 'Fiche archivée. Elle peut être rétablie à tout moment.');
   }
   function exportMembers() {
-    const headers = ['Prénom', 'Nom', 'Email', 'Téléphone', 'Saison', 'État du dossier', 'Niveau', 'Fonction', 'Groupes', 'Dossier adhésion reçu', 'Numéro de licence', 'Validité licence', 'Validité CACI'];
-    const escape = (value: unknown) => { let cell = String(value ?? ''); if (/^[=+@\-\t\r]/.test(cell)) cell = `'${cell}`; return `"${cell.replace(/"/g, '""')}"`; };
-    const rows = filtered.map(member => [member.firstName, member.lastName, member.email, member.phone, member.season, STATUS[member.status], member.level, ROLE[member.role], member.groups.join(', '), member.membershipFormReceived ? 'Oui' : 'Non', member.licenseNumber, member.licenseExpiry, member.caciExpiry]);
-    downloadBlob(new Blob(['\ufeff' + [headers, ...rows].map(row => row.map(escape).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' }), 'adherents-du-club.csv');
+    const chosen = selectedMembers.length ? selectedMembers : filtered;
+    const headers = ['Prénom', 'Nom', 'Email', 'Téléphone principal', 'Autre téléphone', 'Saison', 'État du dossier', 'Diplômes acquis', 'Préparations', 'Niveau historique', 'Fonction', 'Groupes', 'Dossier adhésion reçu', 'Numéro de licence', 'Validité licence', 'Validité CACI'];
+    const escape = (value: unknown) => { let cell = String(value ?? ''); if (/^\s*[=+@-]/u.test(cell) || /^[\t\r\n]/u.test(cell)) cell = "'" + cell; return '"' + cell.replace(/"/g, '""') + '"'; };
+    const rows = chosen.map(member => [member.firstName, member.lastName, member.email, member.phone, member.secondaryPhone, member.season, STATUS[member.status], diplomas.filter(diploma => member.diplomaIds.includes(diploma.id)).map(diplomaLabel).join(' | '), member.training.join(' | '), member.level, ROLE[member.role], member.groups.join(', '), member.membershipFormReceived ? 'Oui' : 'Non', member.licenseNumber, member.licenseExpiry, member.caciExpiry]);
+    downloadBlob(new Blob(['\ufeff' + [headers, ...rows].map(row => row.map(escape).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' }), selectedMembers.length ? 'selection-adherents-du-club.csv' : 'adherents-du-club.csv');
   }
   const relatedMember = members.find(member => member.id === memberDocuments);
   const relatedDocuments = snapshot.documents.filter(document => document.memberId === memberDocuments && !document.archived);
   return <section className="pvc-panel" aria-label="Gestion des adhérents">
     <PrivateToolbar/><Messages/>
-    <div className="pvc-stats"><div><Users size={20}/><strong>{active.length}</strong><span>fiches adhérents</span></div><div><UserRound size={20}/><strong>{active.filter(member => member.status === 'active').length}</strong><span>adhérents actifs</span></div><div><FileCheck2 size={20}/><strong>{active.filter(member => !member.membershipFormReceived).length}</strong><span>dossiers d’adhésion à recevoir</span></div></div>
-    <div className="pvc-toolbar"><div className="pvc-intro"><h2>Les dossiers du club</h2><p>Coordonnées, licences et suivi administratif des adhésions.</p></div><div className="pvc-actions"><button type="button" className="adm-btn adm-btn-subtle" disabled={context.busy || !filtered.length} onClick={exportMembers}><Download size={17}/>Exporter la liste</button><button type="button" className="adm-btn" disabled={context.busy} onClick={() => open()}><Plus size={18}/>Ajouter un adhérent</button></div></div>
-    <div className="pvc-filters"><label className="adm-search"><Search size={17}/><input aria-label="Rechercher un adhérent" value={query} placeholder="Nom, email, licence…" onChange={event => setQuery(event.target.value)}/></label><label className="pvc-select"><span>Statut</span><select value={status} onChange={event => setStatus(event.target.value)}><option value="all">Tous les statuts</option>{Object.entries(STATUS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label><label className="pvc-check"><input type="checkbox" checked={showArchived} onChange={event => setShowArchived(event.target.checked)}/>Fiches archivées</label></div>
-    {filtered.length ? <div className="pvc-member-list">{filtered.map(member => <article key={member.id} className="pvc-member-card"><div className="pvc-avatar" aria-hidden="true">{member.firstName[0]}{member.lastName[0]}</div><div className="pvc-member-main"><h3>{memberName(member)}</h3><p>{member.email || 'Email non renseigné'}{member.phone && <><span aria-hidden="true"> · </span>{member.phone}</>}</p><div className="pvc-tags"><span className={`pvc-status pvc-status-${member.status}`}>{STATUS[member.status]}</span>{member.archived && <span className="pvc-tag">Archivé</span>}{member.level && <span className="pvc-tag">{member.level}</span>}{member.season && <span className="pvc-tag">{member.season}</span>}</div></div><div className="pvc-member-summary"><span><FileCheck2 size={15}/>{member.membershipFormReceived ? 'Adhésion reçue' : 'Adhésion à recevoir'}</span><span>Licence : {dateText(member.licenseExpiry)}</span></div><div className="pvc-row-actions"><button className="adm-btn adm-btn-subtle adm-btn-small" disabled={context.busy} onClick={() => open(member)} aria-label={`Modifier la fiche de ${memberName(member)}`}><Pencil size={15}/>Modifier</button><button className="adm-text-link" disabled={context.busy} onClick={() => setMemberDocuments(member.id)}>Documents ({snapshot.documents.filter(document => document.memberId === member.id && !document.archived).length})</button><button className="adm-text-link" disabled={context.busy} onClick={() => void archive(member)}>{member.archived ? 'Rétablir' : 'Archiver'}</button></div></article>)}</div> : <EmptyState title={query || status !== 'all' ? 'Aucun adhérent ne correspond' : showArchived ? 'Aucune fiche archivée' : 'Votre liste d’adhérents est prête'}>{query || status !== 'all' ? 'Modifiez votre recherche ou vos filtres.' : showArchived ? 'Les fiches archivées apparaîtront ici et pourront être rétablies.' : 'Ajoutez le premier adhérent pour commencer le suivi de ses inscriptions et de ses documents.'}</EmptyState>}
-    {editor && <PrivateDialog title={editor.isNew ? 'Ajouter un adhérent' : `Fiche de ${memberName(editor.value) || 'l’adhérent'}`} close={close} busy={context.busy} footer={<><span className="adm-muted"><LockKeyhole size={14}/> Dossier privé</span><button className="adm-btn adm-btn-subtle" onClick={close} disabled={context.busy}>Annuler</button><button className="adm-btn" type="submit" form="pvc-member-form" disabled={context.busy || (!dirty && !editor.isNew)}>{context.busy ? <LoaderCircle className="pvc-spin" size={17}/> : <ShieldCheck size={17}/>}Enregistrer</button></>}>
-      <form id="pvc-member-form" onSubmit={save} className="adm-editor-content"><Messages localError={localError}/><fieldset disabled={context.busy} className="pvc-fieldset"><section className="adm-section"><h3>Identité et contact</h3><div className="adm-grid-two"><Field label="Prénom"><input autoComplete="off" value={editor.value.firstName} required maxLength={80} onChange={event => set('firstName', event.target.value)}/></Field><Field label="Nom"><input autoComplete="off" value={editor.value.lastName} required maxLength={80} onChange={event => set('lastName', event.target.value)}/></Field><Field label="Adresse email"><input type="email" autoComplete="off" value={editor.value.email} maxLength={254} onChange={event => set('email', event.target.value)}/></Field><Field label="Téléphone"><input type="tel" autoComplete="off" value={editor.value.phone} maxLength={50} onChange={event => set('phone', event.target.value)}/></Field></div><Field label="Personne à prévenir" hint="Nom et numéro de téléphone."><input autoComplete="off" value={editor.value.emergencyContact} maxLength={250} onChange={event => set('emergencyContact', event.target.value)}/></Field></section>
-      <section className="adm-section"><h3>Adhésion et pratique</h3><div className="adm-grid-two"><Field label="Saison"><input value={editor.value.season} maxLength={40} onChange={event => set('season', event.target.value)}/></Field><Field label="État du dossier"><select value={editor.value.status} onChange={event => set('status', event.target.value as PrivateMember['status'])}>{Object.entries(STATUS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></Field><Field label="Niveau"><input value={editor.value.level} maxLength={80} placeholder="Débutant, N1, N2, apnéiste…" onChange={event => set('level', event.target.value)}/></Field><Field label="Fonction dans le club" hint="Fonction associative. Elle ne donne aucun droit d’accès au dépôt GitHub."><select value={editor.value.role} onChange={event => set('role', event.target.value as PrivateMember['role'])}>{Object.entries(ROLE).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></Field></div><Field label="Groupes" hint="Séparez les groupes par une virgule."><input value={editor.groupsText} maxLength={1000} placeholder="Apnée, Plongée, Prépa N1" onChange={event => setEditor({ ...editor, groupsText: event.target.value })}/></Field><label className="pvc-check pvc-check-box"><input type="checkbox" checked={editor.value.membershipFormReceived} onChange={event => set('membershipFormReceived', event.target.checked)}/><span>Dossier d’adhésion reçu</span></label></section>
-      <section className="adm-section"><h3>Licence et certificat</h3><Field label="Numéro de licence"><input value={editor.value.licenseNumber} maxLength={80} onChange={event => set('licenseNumber', event.target.value)}/></Field><div className="adm-grid-two"><Field label="Licence valable jusqu’au"><input type="date" value={editor.value.licenseExpiry} onChange={event => set('licenseExpiry', event.target.value)}/></Field><Field label="CACI valable jusqu’au"><input type="date" value={editor.value.caciExpiry} onChange={event => set('caciExpiry', event.target.value)}/></Field></div><p className="adm-form-note">Renseignez uniquement la date de validité du certificat. Les réponses au questionnaire médical restent confidentielles et ne sont pas à saisir ici.</p></section><section className="adm-section"><Field label="Notes administratives" hint="Informations utiles à la gestion du dossier, sans détail médical."><textarea value={editor.value.notes} maxLength={4000} rows={4} onChange={event => set('notes', event.target.value)}/></Field></section></fieldset>
-      {(context.error || localError) && <button className="adm-text-link" type="button" disabled={context.busy} onClick={async () => { if (!window.confirm('Actualiser les dossiers et fermer cette fiche ? Les modifications non enregistrées seront abandonnées.')) return; if (await context.reload()) { setEditor(null); setLocalError(''); } }}>Actualiser les dossiers et reprendre la saisie</button>}</form>
+    <div className="pvc-stats">
+      <div><Users size={20}/><strong>{active.length}</strong><span>fiches adhérents</span></div>
+      <div><GraduationCap size={20}/><strong>{diplomas.length}</strong><span>diplômes au catalogue</span></div>
+      <div><FileCheck2 size={20}/><strong>{active.filter(member => !member.membershipFormReceived).length}</strong><span>dossiers d’adhésion à recevoir</span></div>
+    </div>
+    <div className="pvc-toolbar">
+      <div className="pvc-intro"><h2>Les membres du club</h2><p>Retrouvez les coordonnées, les diplômes et les dossiers de chaque adhérent.</p></div>
+      <div className="pvc-actions">
+        <button type="button" className="adm-btn adm-btn-subtle" disabled={context.busy} onClick={() => { context.clearMessages(); setImportOpen(true); }}><Upload size={17}/>Importer</button>
+        <button type="button" className="adm-btn adm-btn-subtle" disabled={context.busy} onClick={() => { context.clearMessages(); setCatalogueOpen(true); }}><GraduationCap size={18}/>Gérer les diplômes</button>
+        <button type="button" className="adm-btn" disabled={context.busy} onClick={() => open()}><Plus size={18}/>Ajouter un membre</button>
+      </div>
+    </div>
+    <div className="pvc-member-filters">
+      <div className="pvc-filters">
+        <label className="adm-search"><Search size={17}/><input aria-label="Rechercher un adhérent" value={query} placeholder="Nom, email, licence, diplôme…" onChange={event => setQuery(event.target.value)}/></label>
+        <label className="pvc-select"><span>Statut</span><select value={status} onChange={event => setStatus(event.target.value)}><option value="all">Tous les statuts</option>{Object.entries(STATUS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+        <label className="pvc-check"><input type="checkbox" checked={showArchived} onChange={event => setShowArchived(event.target.checked)}/>Fiches archivées</label>
+      </div>
+      <div className="pvc-diploma-controls">
+        <details className="pvc-diploma-filter">
+          <summary><GraduationCap size={18}/><span>{diplomaFilter.length ? diplomaFilter.length + ' diplôme' + (diplomaFilter.length > 1 ? 's sélectionnés' : ' sélectionné') : 'Filtrer par diplôme'}</span><ChevronDown size={16}/></summary>
+          <div className="pvc-diploma-filter-body">
+            {diplomas.length ? groupedDiplomas.map(([category, items]) => <fieldset className="pvc-diploma-group" key={category}><legend>{category}</legend>{items.map(diploma => <label className="pvc-check" key={diploma.id}><input type="checkbox" checked={diplomaFilter.includes(diploma.id)} onChange={event => setDiplomaFilter(previous => event.target.checked ? [...previous, diploma.id] : previous.filter(id => id !== diploma.id))}/>{diploma.name}</label>)}</fieldset>) : <p>Aucun diplôme dans le catalogue. Utilisez « Gérer les diplômes » pour en créer.</p>}
+          </div>
+        </details>
+        {diplomaFilter.length > 0 && <><label className="pvc-select"><span>Critère de sélection</span><select aria-label="Correspondance des diplômes" value={diplomaMode} onChange={event => setDiplomaMode(event.target.value as 'any' | 'all')}><option value="any">Au moins un de ces diplômes</option><option value="all">Tous ces diplômes</option></select></label><button type="button" className="adm-text-link" onClick={() => setDiplomaFilter([])}>Effacer les diplômes</button></>}
+      </div>
+      {diplomaFilter.length > 0 && <div className="pvc-selected-filters" aria-label="Diplômes sélectionnés">{diplomas.filter(diploma => diplomaFilter.includes(diploma.id)).map(diploma => <button type="button" className="pvc-filter-chip" key={diploma.id} onClick={() => setDiplomaFilter(previous => previous.filter(id => id !== diploma.id))} aria-label={'Retirer le filtre ' + diplomaLabel(diploma)}>{diplomaLabel(diploma)}<X size={13}/></button>)}</div>}
+    </div>
+    <div className="pvc-selection-bar">
+      <label className="pvc-check"><SelectionCheckbox checked={allSelected} mixed={selectedMembers.length > 0 && !allSelected} onChange={toggleAll} label="Sélectionner tous les résultats" disabled={!filtered.length || context.busy}/><span>{filtered.length} résultat{filtered.length > 1 ? 's' : ''}</span></label>
+      <span className="pvc-selection-count" role="status">{selectedMembers.length ? selectedMembers.length + ' membre' + (selectedMembers.length > 1 ? 's sélectionnés' : ' sélectionné') : 'Cochez les membres à sélectionner'}</span>
+      {selectedMembers.length > 0 && <button type="button" className="adm-text-link" onClick={() => setSelectedIds(new Set())}>Tout désélectionner</button>}
+      {selectedMembers.length > 0 && <button type="button" className="adm-btn adm-btn-small" disabled={context.busy} onClick={() => { context.clearMessages(); setAssignment({ memberIds: selectedMembers.map(member => member.id), base: snapshot }); }}><GraduationCap size={17}/>Affecter un diplôme</button>}
+      <button type="button" className="adm-btn adm-btn-subtle adm-btn-small" disabled={context.busy || !filtered.length} onClick={exportMembers}><Download size={16}/>{selectedMembers.length ? 'Exporter la sélection' : 'Exporter les résultats'}</button>
+    </div>
+    {filtered.length ? <div className="pvc-member-list">{filtered.map(member => <article key={member.id} className={'pvc-member-card pvc-selectable-card' + (selectedIds.has(member.id) ? ' pvc-member-selected' : '')}>
+      <div className="pvc-row-checkbox"><SelectionCheckbox checked={selectedIds.has(member.id)} onChange={() => toggleSelection(member.id)} label={'Sélectionner ' + memberName(member)} disabled={context.busy}/></div>
+      <div className="pvc-avatar" aria-hidden="true">{member.firstName[0]}{member.lastName[0]}</div>
+      <div className="pvc-member-main">
+        <h3>{memberName(member)}</h3><p>{member.email || 'Email non renseigné'}{member.phone && <><span aria-hidden="true"> · </span>{member.phone}</>}</p>
+        <div className="pvc-tags"><span className={'pvc-status pvc-status-' + member.status}>{STATUS[member.status]}</span>{member.archived && <span className="pvc-tag">Archivé</span>}{member.season && <span className="pvc-tag">{member.season}</span>}</div>
+        <div className="pvc-member-diplomas" aria-label="Diplômes acquis">{member.diplomaIds.length ? diplomas.filter(diploma => member.diplomaIds.includes(diploma.id)).map(diploma => <span className="pvc-diploma-tag" key={diploma.id} title={diploma.category || undefined}><GraduationCap size={13}/>{diploma.name}</span>) : <span className="pvc-unqualified">Diplôme non renseigné</span>}</div>
+      </div>
+      <div className="pvc-member-summary"><span><FileCheck2 size={15}/>{member.membershipFormReceived ? 'Adhésion reçue' : 'Adhésion à recevoir'}</span><span>Licence : {dateText(member.licenseExpiry)}</span>{member.training.length > 0 && <span>En préparation : {member.training.join(', ')}</span>}</div>
+      <div className="pvc-row-actions"><button className="adm-btn adm-btn-subtle adm-btn-small" disabled={context.busy} onClick={() => open(member)} aria-label={'Modifier la fiche de ' + memberName(member)}><Pencil size={15}/>Modifier</button><button className="adm-text-link" disabled={context.busy} onClick={() => setMemberDocuments(member.id)}>Documents ({snapshot.documents.filter(document => document.memberId === member.id && !document.archived).length})</button><button className="adm-text-link" disabled={context.busy} onClick={() => void archive(member)}>{member.archived ? 'Rétablir' : 'Archiver'}</button></div>
+    </article>)}</div> : <EmptyState title={hasFilters ? 'Aucun adhérent ne correspond' : showArchived ? 'Aucune fiche archivée' : 'Votre liste d’adhérents est prête'}>{hasFilters ? 'Modifiez votre recherche ou vos filtres de diplômes.' : showArchived ? 'Les fiches archivées apparaîtront ici et pourront être rétablies.' : 'Importez votre fichier préparé ou ajoutez le premier membre pour commencer.'}</EmptyState>}
+    <p className="pvc-privacy-note"><LockKeyhole size={16}/>Ces fiches et leur export sont réservés aux administrateurs du club.</p>
+    {editor && <PrivateDialog title={editor.isNew ? 'Ajouter un membre' : 'Fiche de ' + memberName(editor.value)} close={close} busy={context.busy} footer={<><span className="adm-muted"><LockKeyhole size={14}/>Dossier privé</span><button type="button" className="adm-btn adm-btn-subtle" onClick={close} disabled={context.busy}>Annuler</button><button className="adm-btn" type="submit" form="pvc-member-form" disabled={context.busy || (!dirty && !editor.isNew)}>{context.busy ? <LoaderCircle className="pvc-spin" size={17}/> : <ShieldCheck size={17}/>}Enregistrer</button></>}>
+      <form id="pvc-member-form" onSubmit={save} className="adm-editor-content"><Messages localError={localError}/><fieldset disabled={context.busy} className="pvc-fieldset">
+        <section className="adm-section"><h3>Identité et contact</h3><div className="adm-grid-two">
+          <Field label="Prénom"><input autoComplete="off" value={editor.value.firstName} required maxLength={80} onChange={event => set('firstName', event.target.value)}/></Field>
+          <Field label="Nom"><input autoComplete="off" value={editor.value.lastName} required maxLength={80} onChange={event => set('lastName', event.target.value)}/></Field>
+          <Field label="Civilité — facultatif"><input autoComplete="off" value={editor.value.salutation} maxLength={40} onChange={event => set('salutation', event.target.value)}/></Field>
+          <Field label="Date de naissance — facultatif"><input type="date" value={editor.value.birthDate} onChange={event => set('birthDate', event.target.value)}/></Field>
+          <Field label="Adresse email"><input type="email" autoComplete="off" value={editor.value.email} maxLength={254} onChange={event => set('email', event.target.value)}/></Field>
+          <Field label="Téléphone principal"><input type="tel" autoComplete="off" value={editor.value.phone} maxLength={50} onChange={event => set('phone', event.target.value)}/></Field>
+          <Field label="Autre téléphone"><input type="tel" autoComplete="off" value={editor.value.secondaryPhone} maxLength={50} onChange={event => set('secondaryPhone', event.target.value)}/></Field>
+        </div><Field label="Adresse"><textarea autoComplete="off" value={editor.value.address} rows={2} maxLength={500} onChange={event => set('address', event.target.value)}/></Field><div className="adm-grid-two">
+          <Field label="Code postal"><input autoComplete="off" value={editor.value.postalCode} maxLength={20} onChange={event => set('postalCode', event.target.value)}/></Field>
+          <Field label="Ville"><input autoComplete="off" value={editor.value.city} maxLength={120} onChange={event => set('city', event.target.value)}/></Field>
+          <Field label="Pays"><input autoComplete="off" value={editor.value.country} maxLength={80} onChange={event => set('country', event.target.value)}/></Field>
+        </div><Field label="Personne à prévenir" hint="Nom, lien de parenté et numéro de téléphone."><input autoComplete="off" value={editor.value.emergencyContact} maxLength={250} onChange={event => set('emergencyContact', event.target.value)}/></Field></section>
+        <section className="adm-section"><div className="pvc-section-title"><h3>Diplômes acquis</h3><span>{editor.value.diplomaIds.length} sélectionné{editor.value.diplomaIds.length > 1 ? 's' : ''}</span></div><p className="adm-form-note">Cochez les diplômes déjà obtenus. Un membre peut en avoir plusieurs, ou aucun pour le moment.</p>
+          {editorDiplomas.length ? <div className="pvc-diploma-picker">{editorGroupedDiplomas.map(([category, items]) => <fieldset className="pvc-diploma-group" key={category}><legend>{category}</legend><div className="pvc-diploma-options">{items.map(diploma => <label className={'pvc-diploma-option' + (editor.value.diplomaIds.includes(diploma.id) ? ' pvc-diploma-option-selected' : '')} key={diploma.id}><input type="checkbox" checked={editor.value.diplomaIds.includes(diploma.id)} onChange={() => toggleDiploma(diploma.id)}/><span>{diploma.name}{editor.newDiplomas.some(item => item.id === diploma.id) && <small>Nouveau · créé à l’enregistrement de la fiche</small>}{diploma.description && <small>{diploma.description}</small>}</span></label>)}</div></fieldset>)}</div> : <p className="pvc-inline-empty">Aucun diplôme n’a encore été créé. Vous pouvez en créer un ci-dessous et l’affecter à cette fiche.</p>}
+          {inlineNotice && <p className="pvc-inline-notice" role="status"><Check size={16}/>{inlineNotice}</p>}
+          {!inlineDiploma ? <button type="button" className="adm-btn adm-btn-subtle pvc-create-inline-button" onClick={beginInlineDiploma}><Plus size={17}/>Créer et affecter un diplôme</button> : <div className="pvc-inline-diploma-editor"><h4>Nouveau diplôme à affecter</h4><div className="adm-grid-two"><Field label="Nom du nouveau diplôme"><input autoComplete="off" value={inlineDiploma.name} maxLength={120} onChange={event => setInlineDiploma({ ...inlineDiploma, name: event.target.value })}/></Field><Field label="Catégorie du nouveau diplôme — facultatif"><input autoComplete="off" value={inlineDiploma.category} maxLength={80} onChange={event => setInlineDiploma({ ...inlineDiploma, category: event.target.value })}/></Field></div><Field label="Description du nouveau diplôme — facultatif"><textarea rows={2} value={inlineDiploma.description} maxLength={1000} onChange={event => setInlineDiploma({ ...inlineDiploma, description: event.target.value })}/></Field><div className="pvc-actions"><button type="button" className="adm-btn adm-btn-subtle" onClick={() => setInlineDiploma(null)}>Annuler la création</button><button type="button" className="adm-btn" disabled={!inlineDiploma.name.trim()} onClick={addInlineDiploma}><Check size={16}/>Ajouter à cette fiche</button></div></div>}
+          {editor.value.level && <Field label="Niveau historique" hint="Cette ancienne indication est conservée. Les sélections par diplôme utilisent les cases ci-dessus."><input value={editor.value.level} maxLength={80} onChange={event => set('level', event.target.value)}/></Field>}
+          <Field label="Préparations en cours" hint="Une préparation par ligne. Elles ne sont pas comptées comme des diplômes acquis."><textarea value={editor.trainingText} rows={3} maxLength={2500} placeholder="Préparation d’un niveau ou d’une qualification" onChange={event => setEditor({ ...editor, trainingText: event.target.value })}/></Field>
+        </section>
+        <section className="adm-section"><h3>Adhésion et pratique</h3><div className="adm-grid-two">
+          <Field label="Saison"><input value={editor.value.season} maxLength={40} onChange={event => set('season', event.target.value)}/></Field>
+          <Field label="État du dossier"><select value={editor.value.status} onChange={event => set('status', event.target.value as PrivateMember['status'])}>{Object.entries(STATUS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></Field>
+          <Field label="Fonction dans le club" hint="Fonction associative. Elle ne donne aucun droit de connexion à l’administration."><select value={editor.value.role} onChange={event => set('role', event.target.value as PrivateMember['role'])}>{Object.entries(ROLE).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></Field>
+        </div><Field label="Groupes" hint="Séparez les groupes par une virgule."><input value={editor.groupsText} maxLength={1000} placeholder="Apnée, Plongée, Prépa N1" onChange={event => setEditor({ ...editor, groupsText: event.target.value })}/></Field><label className="pvc-check pvc-check-box"><input type="checkbox" checked={editor.value.membershipFormReceived} onChange={event => set('membershipFormReceived', event.target.checked)}/><span>Dossier d’adhésion reçu</span></label></section>
+        <section className="adm-section"><h3>Licence et certificat</h3><Field label="Numéro de licence"><input value={editor.value.licenseNumber} maxLength={80} onChange={event => set('licenseNumber', event.target.value)}/></Field><Field label="Assurance"><input value={editor.value.insurance} maxLength={200} onChange={event => set('insurance', event.target.value)}/></Field><div className="adm-grid-two"><Field label="Licence valable jusqu’au"><input type="date" value={editor.value.licenseExpiry} onChange={event => set('licenseExpiry', event.target.value)}/></Field><Field label="CACI valable jusqu’au"><input type="date" value={editor.value.caciExpiry} onChange={event => set('caciExpiry', event.target.value)}/></Field></div><p className="adm-form-note">Renseignez une date de validité vérifiée. Les mentions importées qui ne permettent pas de la déterminer sont conservées dans les notes.</p></section>
+        <section className="adm-section"><Field label="Notes administratives" hint="Informations utiles à la gestion du dossier, sans détail médical."><textarea value={editor.value.notes} maxLength={4000} rows={4} onChange={event => set('notes', event.target.value)}/></Field></section>
+      </fieldset>{(context.error || localError) && <button className="adm-text-link" type="button" disabled={context.busy} onClick={async () => { if (!window.confirm('Actualiser les dossiers et fermer cette fiche ? Les modifications non enregistrées seront abandonnées.')) return; if (await context.reload()) { setEditor(null); setLocalError(''); } }}>Actualiser les dossiers et reprendre la saisie</button>}</form>
     </PrivateDialog>}
-    {relatedMember && <PrivateDialog title={`Documents de ${memberName(relatedMember)}`} close={() => setMemberDocuments(null)} busy={context.busy} footer={<button className="adm-btn adm-btn-subtle" onClick={() => setMemberDocuments(null)} disabled={context.busy}>Fermer</button>}><Messages/>{relatedDocuments.length ? <div className="pvc-related-docs">{relatedDocuments.map(document => <div key={document.id}><FileText size={22}/><span><strong>{document.title}</strong><small>{document.category} · {fileSize(document.size)}</small></span><button className="adm-btn adm-btn-subtle adm-btn-small" disabled={context.busy} onClick={() => void context.download(document)}><Download size={16}/>Télécharger</button></div>)}</div> : <p className="adm-muted">Aucun document n’est encore rattaché à cette fiche. Pour en ajouter, ouvrez la rubrique Documents, puis choisissez cet adhérent lors de l’import.</p>}</PrivateDialog>}
+    {relatedMember && <PrivateDialog title={'Documents de ' + memberName(relatedMember)} close={() => setMemberDocuments(null)} busy={context.busy} footer={<button className="adm-btn adm-btn-subtle" onClick={() => setMemberDocuments(null)} disabled={context.busy}>Fermer</button>}><Messages/>{relatedDocuments.length ? <div className="pvc-related-docs">{relatedDocuments.map(document => <div key={document.id}><FileText size={22}/><span><strong>{document.title}</strong><small>{document.category} · {fileSize(document.size)}</small></span><button className="adm-btn adm-btn-subtle adm-btn-small" disabled={context.busy} onClick={() => void context.download(document)}><Download size={16}/>Télécharger</button></div>)}</div> : <p className="adm-muted">Aucun document n’est encore rattaché à cette fiche. Pour en ajouter, ouvrez la rubrique Documents, puis choisissez cet adhérent lors de l’import.</p>}</PrivateDialog>}
+    {catalogueOpen && <DiplomaCatalogueDialog close={() => setCatalogueOpen(false)}/>}
+    {importOpen && <MemberImportDialog close={() => setImportOpen(false)}/>}
+    {assignment && <DiplomaAssignmentDialog memberIds={assignment.memberIds} base={assignment.base} close={() => setAssignment(null)} openCatalogue={() => { setAssignment(null); setCatalogueOpen(true); }}/>}
   </section>;
+}
+
+type DiplomaDraft = { value: PrivateDiploma; original: string; base: PrivateClubSnapshot; isNew: boolean };
+function DiplomaCatalogueDialog({ close }: { close: () => void }) {
+  const context = usePrivateClub();
+  const [draft, setDraft] = useState<DiplomaDraft | null>(null);
+  const [deletion, setDeletion] = useState<{ value: PrivateDiploma; base: PrivateClubSnapshot; memberCount: number } | null>(null);
+  const [localError, setLocalError] = useState('');
+  const dirty = !!draft && JSON.stringify(draft.value) !== draft.original;
+  useUnsavedGuard(dirty || context.busy);
+  if (!context.connected || !context.snapshot) return null;
+  const snapshot = context.snapshot;
+  const diplomas = [...snapshot.diplomas].sort((a, b) => a.category.localeCompare(b.category, 'fr') || a.name.localeCompare(b.name, 'fr', { numeric: true }));
+  const categories = [...new Set(diplomas.map(diploma => diploma.category).filter(Boolean))];
+  function mayLeaveDraft() { return !dirty || window.confirm('Abandonner les modifications de ce diplôme ?'); }
+  function onClose() { if (context.busy || !mayLeaveDraft()) return; close(); }
+  function edit(value?: PrivateDiploma) {
+    if (!mayLeaveDraft()) return;
+    const next = copy(value || { id: crypto.randomUUID(), name: '', category: '', description: '', updatedAt: new Date().toISOString() });
+    setDraft({ value: next, original: JSON.stringify(next), base: snapshot, isNew: !value }); setDeletion(null); setLocalError(''); context.clearMessages();
+  }
+  function set<K extends keyof PrivateDiploma>(key: K, value: PrivateDiploma[K]) { if (draft) setDraft({ ...draft, value: { ...draft.value, [key]: value } }); }
+  async function save(event: FormEvent) {
+    event.preventDefault(); if (!draft) return; setLocalError('');
+    try { const diploma = validatePrivateDiploma(draft.value); if (await context.run(client => client.saveDiploma(diploma, draft.base), draft.isNew ? 'Diplôme ajouté au catalogue.' : 'Diplôme modifié sur toutes les fiches concernées.')) setDraft(null); }
+    catch (failure) { setLocalError(errorText(failure)); }
+  }
+  function requestDeletion(value: PrivateDiploma) {
+    if (!mayLeaveDraft()) return;
+    setDraft(null); setLocalError(''); context.clearMessages();
+    setDeletion({ value, base: snapshot, memberCount: snapshot.members.filter(member => member.diplomaIds.includes(value.id)).length });
+  }
+  async function remove() {
+    if (!deletion) return;
+    if (await context.run(client => client.deleteDiploma(deletion.value.id, deletion.base), 'Diplôme retiré du catalogue et des fiches associées.')) setDeletion(null);
+  }
+  return <PrivateDialog title="Catalogue des diplômes" close={onClose} busy={context.busy} footer={<><span className="adm-muted"><LockKeyhole size={14}/>Administration privée</span><button type="button" className="adm-btn adm-btn-subtle" onClick={onClose} disabled={context.busy}>Fermer</button>{draft && <button type="submit" form="pvc-diploma-form" className="adm-btn" disabled={context.busy || (!dirty && !draft.isNew)}>{context.busy ? <LoaderCircle className="pvc-spin" size={17}/> : <Check size={17}/>}Enregistrer le diplôme</button>}</>}>
+    <Messages localError={localError}/>
+    <div className="pvc-catalogue-intro"><p>Les diplômes sont communs à toutes les fiches. Modifier un intitulé met à jour son affichage pour tous les membres concernés.</p><button type="button" className="adm-btn adm-btn-subtle" disabled={context.busy} onClick={() => edit()}><Plus size={17}/>Créer un diplôme</button></div>
+    {deletion && <section className="pvc-delete-confirm" role="alert" aria-label="Confirmer la suppression du diplôme"><h3>Supprimer « {deletion.value.name} » ?</h3><p>{deletion.memberCount ? 'Ce diplôme sera retiré de ' + deletion.memberCount + ' fiche' + (deletion.memberCount > 1 ? 's' : '') + ', y compris les fiches archivées. Les membres et leurs autres diplômes seront conservés.' : 'Ce diplôme n’est attribué à aucun membre.'}</p><div className="pvc-actions"><button type="button" className="adm-btn adm-btn-subtle" disabled={context.busy} onClick={() => setDeletion(null)}>Annuler</button><button type="button" className="adm-btn pvc-danger-button" disabled={context.busy} onClick={() => void remove()}>{context.busy ? <LoaderCircle className="pvc-spin" size={17}/> : <Trash2 size={17}/>}Supprimer le diplôme</button></div></section>}
+    {draft && <form id="pvc-diploma-form" className="pvc-diploma-editor adm-editor-content" onSubmit={save}><h3>{draft.isNew ? 'Nouveau diplôme' : 'Modifier le diplôme'}</h3><fieldset disabled={context.busy} className="pvc-fieldset"><div className="adm-grid-two"><Field label="Nom du diplôme"><input required autoComplete="off" value={draft.value.name} maxLength={120} onChange={event => set('name', event.target.value)}/></Field><Field label="Catégorie — facultatif"><input autoComplete="off" list="pvc-diploma-categories" value={draft.value.category} maxLength={80} onChange={event => set('category', event.target.value)}/><datalist id="pvc-diploma-categories">{categories.map(category => <option value={category} key={category}/>)}</datalist></Field></div><Field label="Description — facultatif"><textarea rows={2} value={draft.value.description} maxLength={1000} onChange={event => set('description', event.target.value)}/></Field><button type="button" className="adm-text-link" onClick={() => { if (mayLeaveDraft()) setDraft(null); }}>Fermer la modification</button></fieldset></form>}
+    {diplomas.length ? <div className="pvc-catalogue-list">{diplomas.map(diploma => {
+      const count = snapshot.members.filter(member => member.diplomaIds.includes(diploma.id)).length;
+      return <article className="pvc-catalogue-row" key={diploma.id}><GraduationCap size={21}/><div><h3>{diploma.name}</h3><p>{diploma.category || 'Sans catégorie'}<span aria-hidden="true"> · </span>{count} membre{count > 1 ? 's' : ''}</p>{diploma.description && <small>{diploma.description}</small>}</div><div className="pvc-actions"><button type="button" className="adm-icon-btn" disabled={context.busy} onClick={() => edit(diploma)} aria-label={'Modifier le diplôme ' + diplomaLabel(diploma)}><Pencil size={17}/></button><button type="button" className="adm-icon-btn pvc-delete-icon" disabled={context.busy} onClick={() => requestDeletion(diploma)} aria-label={'Supprimer le diplôme ' + diplomaLabel(diploma)}><Trash2 size={17}/></button></div></article>;
+    })}</div> : <div className="pvc-inline-empty">Créez le premier diplôme. Il pourra ensuite être attribué à un ou plusieurs membres.</div>}
+    {(context.error || localError) && <button type="button" className="adm-text-link pvc-reload-link" disabled={context.busy} onClick={async () => { if (!mayLeaveDraft()) return; if (await context.reload()) { setDraft(null); setDeletion(null); setLocalError(''); } }}>Actualiser le catalogue et reprendre</button>}
+  </PrivateDialog>;
+}
+
+function DiplomaAssignmentDialog({ memberIds, base, close, openCatalogue }: { memberIds: string[]; base: PrivateClubSnapshot; close: () => void; openCatalogue: () => void }) {
+  const context = usePrivateClub();
+  const [selectedDiplomas, setSelectedDiplomas] = useState<string[]>([]);
+  const [mode, setMode] = useState<'add' | 'remove'>('add');
+  useUnsavedGuard(selectedDiplomas.length > 0 || context.busy);
+  if (!context.connected || !context.snapshot) return null;
+  const members = base.members.filter(member => memberIds.includes(member.id));
+  const diplomas = [...base.diplomas].sort((a, b) => a.category.localeCompare(b.category, 'fr') || a.name.localeCompare(b.name, 'fr', { numeric: true }));
+  const changedCount = members.filter(member => selectedDiplomas.some(id => mode === 'add' ? !member.diplomaIds.includes(id) : member.diplomaIds.includes(id))).length;
+  async function save() {
+    if (!selectedDiplomas.length || !changedCount || context.busy) return;
+    const message = (mode === 'add' ? 'Diplômes affectés à ' : 'Diplômes retirés de ') + changedCount + ' fiche' + (changedCount > 1 ? 's.' : '.');
+    if (await context.run(client => client.assignDiplomas(memberIds, selectedDiplomas, mode, base), message)) close();
+  }
+  return <PrivateDialog title="Diplômes de la sélection" close={close} busy={context.busy} footer={<><span className="adm-muted"><LockKeyhole size={14}/>{members.length} membre{members.length > 1 ? 's sélectionnés' : ' sélectionné'}</span><button type="button" className="adm-btn adm-btn-subtle" onClick={close} disabled={context.busy}>Annuler</button><button type="button" className={'adm-btn' + (mode === 'remove' ? ' pvc-danger-button' : '')} disabled={context.busy || !changedCount || !selectedDiplomas.length} onClick={() => void save()}>{context.busy ? <LoaderCircle className="pvc-spin" size={17}/> : <GraduationCap size={17}/>} {mode === 'add' ? 'Confirmer l’affectation' : 'Confirmer le retrait'}</button></>}>
+    <Messages/>
+    <div className="pvc-assignment-summary"><strong>{members.length} membre{members.length > 1 ? 's sélectionnés' : ' sélectionné'}</strong><p>{members.slice(0, 5).map(memberName).join(', ')}{members.length > 5 ? ' et ' + (members.length - 5) + ' autre' + (members.length > 6 ? 's' : '') : ''}.</p></div>
+    <fieldset className="pvc-fieldset" disabled={context.busy}>
+      <Field label="Action sur les diplômes"><select value={mode} onChange={event => setMode(event.target.value as 'add' | 'remove')}><option value="add">Ajouter les diplômes cochés</option><option value="remove">Retirer les diplômes cochés</option></select></Field>
+      {diplomas.length ? <><div className="pvc-diploma-options pvc-bulk-diplomas">{diplomas.map(diploma => <label className={'pvc-diploma-option' + (selectedDiplomas.includes(diploma.id) ? ' pvc-diploma-option-selected' : '')} key={diploma.id}><input type="checkbox" checked={selectedDiplomas.includes(diploma.id)} onChange={event => setSelectedDiplomas(previous => event.target.checked ? [...previous, diploma.id] : previous.filter(id => id !== diploma.id))}/><span>{diploma.name}{diploma.category && <small>{diploma.category}</small>}</span></label>)}</div><p className="adm-form-note">Les autres diplômes de chaque membre seront conservés.</p></> : <div className="pvc-inline-empty"><p>Le catalogue est vide. Créez un diplôme pour pouvoir l’affecter à cette sélection.</p><button type="button" className="adm-btn adm-btn-subtle" onClick={openCatalogue}><Plus size={17}/>Créer un diplôme</button></div>}
+    </fieldset>
+    {selectedDiplomas.length > 0 && <div className={'pvc-assignment-impact' + (mode === 'remove' ? ' pvc-assignment-removal' : '')} role="status"><strong>{changedCount} fiche{changedCount > 1 ? 's seront modifiées' : ' sera modifiée'}</strong><p>{selectedDiplomas.length} diplôme{selectedDiplomas.length > 1 ? 's' : ''} {mode === 'add' ? 'à affecter' : 'à retirer'}.{members.length > changedCount && ' ' + (members.length - changedCount) + ' fiche' + (members.length - changedCount > 1 ? 's ne nécessitent' : ' ne nécessite') + ' aucune modification.'}</p></div>}
+    {context.error && <button type="button" className="adm-text-link pvc-reload-link" disabled={context.busy} onClick={async () => { if (await context.reload()) close(); }}>Actualiser les dossiers et reprendre la sélection</button>}
+  </PrivateDialog>;
+}
+
+type MemberImportDraft = { filename: string; payload: PrivateMemberImport; preview: PrivateMemberImportPreview; base: PrivateClubSnapshot };
+function MemberImportDialog({ close }: { close: () => void }) {
+  const context = usePrivateClub();
+  const [draft, setDraft] = useState<MemberImportDraft | null>(null);
+  const [localError, setLocalError] = useState('');
+  const [preparing, setPreparing] = useState(false);
+  const generation = useRef(0);
+  useEffect(() => () => { generation.current++; }, []);
+  const busy = context.busy || preparing;
+  useUnsavedGuard(!!draft || busy);
+  if (!context.connected || !context.snapshot) return null;
+  async function choose(file?: File) {
+    if (!file || !context.snapshot || busy) return;
+    const currentGeneration = ++generation.current;
+    const base = context.snapshot;
+    setDraft(null); setLocalError(''); context.clearMessages();
+    if (!/\.json$/i.test(file.name) || !file.size || file.size > PRIVATE_CLUB_MAX_IMPORT_BYTES) { setLocalError('Choisissez un fichier d’import du club au format JSON, de 2 Mo maximum.'); return; }
+    setPreparing(true);
+    try {
+      const raw = await file.text();
+      if (currentGeneration !== generation.current) return;
+      let value: unknown;
+      try { value = JSON.parse(raw); } catch { throw new Error('Le fichier ne contient pas un document JSON valide.'); }
+      const payload = validatePrivateMemberImport(value);
+      const preview = previewPrivateMemberImport(payload, base);
+      setDraft({ filename: file.name, payload, preview, base });
+    } catch (failure) { if (currentGeneration === generation.current) setLocalError(errorText(failure)); }
+    finally { if (currentGeneration === generation.current) setPreparing(false); }
+  }
+  async function save() {
+    if (!draft || busy) return;
+    if (await context.run(client => client.importMembers(draft.payload, draft.base), 'Import terminé. Les nouveaux membres et leurs diplômes sont enregistrés dans l’espace privé.')) close();
+  }
+  const nothingToAdd = !draft || (!draft.preview.added && !draft.preview.newDiplomas);
+  return <PrivateDialog title="Importer des membres" close={close} busy={busy} footer={<><span className="adm-muted"><LockKeyhole size={14}/>Import privé</span><button type="button" className="adm-btn adm-btn-subtle" disabled={busy} onClick={close}>Annuler</button><button type="button" className="adm-btn" disabled={busy || nothingToAdd} onClick={() => void save()}>{busy ? <LoaderCircle className="pvc-spin" size={17}/> : <Upload size={17}/>}Importer{draft?.preview.added ? ' ' + draft.preview.added + ' membre' + (draft.preview.added > 1 ? 's' : '') : ''}</button></>}>
+    <Messages localError={localError}/><p className="pvc-import-intro">Choisissez le fichier d’import préparé pour le club. Vous pourrez contrôler les ajouts avant de les enregistrer. Les fiches déjà présentes seront conservées.</p>
+    <Field label="Fichier d’import des membres" hint="Format JSON du club, 2 Mo maximum. Les données restent dans cette session jusqu’à votre validation."><input type="file" accept=".json,application/json" disabled={busy} onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; void choose(file); }}/></Field>
+    {preparing && <p className="pvc-message" role="status"><LoaderCircle className="pvc-spin" size={18}/>Vérification du fichier…</p>}
+    {draft && <div className="pvc-import-preview">
+      <div className="pvc-file-selected"><FileCheck2 size={23}/><span><strong>{draft.filename}</strong><small>{draft.payload.members.length} fiche{draft.payload.members.length > 1 ? 's' : ''} dans le fichier</small></span></div>
+      <div className="pvc-import-counts"><div><strong>{draft.preview.added}</strong><span>membres à ajouter</span></div><div><strong>{draft.preview.skipped}</strong><span>fiches déjà présentes, conservées</span></div><div><strong>{draft.preview.newDiplomas}</strong><span>nouveaux diplômes</span></div></div>
+      {draft.preview.matchedDiplomas > 0 && <p className="adm-form-note">{draft.preview.matchedDiplomas} diplôme{draft.preview.matchedDiplomas > 1 ? 's correspondent' : ' correspond'} au catalogue existant et {draft.preview.matchedDiplomas > 1 ? 'seront réutilisés' : 'sera réutilisé'}.</p>}
+      {draft.payload.members.some(member => !member.diplomaIds.length) && <p className="adm-form-note">{draft.payload.members.filter(member => !member.diplomaIds.length).length} membre{draft.payload.members.filter(member => !member.diplomaIds.length).length > 1 ? 's ont' : ' a'} un diplôme non renseigné. Aucun diplôme ne sera ajouté à leur fiche sans saisie de l’administrateur.</p>}
+      <h3>Aperçu du fichier</h3><div className="pvc-import-table-wrap"><table className="pvc-import-table"><thead><tr><th>Membre</th><th>Licence</th><th>Diplômes</th></tr></thead><tbody>{draft.payload.members.slice(0, 5).map(member => <tr key={member.id}><td>{memberName(member)}</td><td>{member.licenseNumber || '—'}</td><td>{member.diplomaIds.length}</td></tr>)}</tbody></table></div>
+      {draft.payload.members.length > 5 && <p className="adm-form-note">5 premières fiches affichées sur {draft.payload.members.length}.</p>}
+      {nothingToAdd && <p className="pvc-message pvc-notice" role="status"><Check size={18}/>Ce fichier ne contient aucun nouveau membre ni diplôme à ajouter.</p>}
+    </div>}
+    {(context.error || localError) && <button type="button" className="adm-text-link pvc-reload-link" disabled={busy} onClick={async () => { if (await context.reload()) { setDraft(null); setLocalError(''); } }}>Actualiser les dossiers puis choisir à nouveau le fichier</button>}
+  </PrivateDialog>;
 }
 
 function newDocument(season: string): PrivateDocument { return { id: crypto.randomUUID(), title: '', category: 'Adhésion', memberId: '', season, description: '', filePath: '', filename: '', mimeType: '', size: 0, archived: false, updatedAt: new Date().toISOString() }; }
@@ -294,7 +574,7 @@ export function PrivateDocumentsPanel({ season }: { season: string }) {
     <div className="pvc-toolbar"><div className="pvc-intro"><h2>Les pièces des adhérents</h2><p>Dossiers d’adhésion remplis et documents administratifs réservés aux responsables.</p></div><button className="adm-btn" disabled={busy} onClick={() => open()}><Upload size={18}/>Ajouter un document privé</button></div>
     <div className="pvc-filters"><label className="adm-search"><Search size={17}/><input aria-label="Rechercher un document privé" value={query} placeholder="Titre, fichier, saison…" onChange={event => setQuery(event.target.value)}/></label><label className="pvc-select"><span>Adhérent</span><select value={memberFilter} onChange={event => setMemberFilter(event.target.value)}><option value="all">Tous les adhérents</option><option value="">Documents communs</option>{members.map(member => <option key={member.id} value={member.id}>{memberName(member)}{member.archived ? ' (archivé)' : ''}</option>)}</select></label><label className="pvc-select"><span>Catégorie</span><select value={category} onChange={event => setCategory(event.target.value)}><option value="all">Toutes les catégories</option>{categories.map(value => <option key={value}>{value}</option>)}</select></label><label className="pvc-check"><input type="checkbox" checked={showArchived} onChange={event => setShowArchived(event.target.checked)}/>Documents archivés</label></div>
     {filtered.length ? <div className="pvc-document-grid">{filtered.map(document => <article className="pvc-document-card" key={document.id}><div className="pvc-document-icon"><FileText size={25}/><span>{document.mimeType === 'application/pdf' ? 'PDF' : 'IMAGE'}</span></div><div className="pvc-tags"><span className="pvc-tag">{document.category}</span>{document.season && <span className="pvc-tag">{document.season}</span>}{document.archived && <span className="pvc-tag">Archivé</span>}</div><h3>{document.title}</h3><p>{document.memberId ? memberName(members.find(member => member.id === document.memberId)) : 'Document commun au bureau'}</p>{document.description && <p className="pvc-doc-description">{document.description}</p>}<small>{document.filename} · {fileSize(document.size)}</small><div className="pvc-document-actions"><button className="adm-btn adm-btn-subtle" disabled={busy} onClick={() => void context.download(document)}><Download size={17}/>Télécharger</button><button className="adm-icon-btn" disabled={busy} onClick={() => open(document)} aria-label={`Modifier ${document.title}`}><Pencil size={17}/></button><button className="adm-icon-btn" disabled={busy} onClick={() => void archive(document)} aria-label={`${document.archived ? 'Rétablir' : 'Archiver'} ${document.title}`}><Archive size={17}/></button></div></article>)}</div> : <EmptyState title={query || memberFilter !== 'all' || category !== 'all' ? 'Aucun document ne correspond' : showArchived ? 'Aucun document archivé' : 'Les dossiers ont leur place ici'}>{query || memberFilter !== 'all' || category !== 'all' ? 'Modifiez les filtres pour retrouver une pièce.' : showArchived ? 'Les documents archivés pourront être téléchargés ou rétablis ici.' : 'Importez un dossier rempli et rattachez-le à sa fiche adhérent. Le formulaire vierge se trouve dans les documents publics.'}</EmptyState>}
-    <p className="pvc-privacy-note"><LockKeyhole size={16}/>Tous les responsables autorisés sur le dépôt privé peuvent consulter ces documents. Le rattachement à un adhérent sert à classer son dossier.</p>
+    <p className="pvc-privacy-note"><LockKeyhole size={16}/>Les administrateurs autorisés sur le dépôt privé peuvent consulter ces documents. Le rattachement à un adhérent sert à classer son dossier.</p>
     {editor && <PrivateDialog title={editor.isNew ? 'Ajouter un document privé' : 'Modifier le document'} close={close} busy={busy} footer={<><span className="adm-muted"><LockKeyhole size={14}/>Stockage privé</span><button className="adm-btn adm-btn-subtle" onClick={close} disabled={busy}>Annuler</button><button type="submit" form="pvc-document-form" className="adm-btn" disabled={busy || (!dirty && !editor.isNew)}>{busy ? <LoaderCircle className="pvc-spin" size={17}/> : <Upload size={17}/>}Enregistrer</button></>}>
       <form id="pvc-document-form" className="adm-editor-content" onSubmit={save}><Messages localError={localError}/><fieldset disabled={busy} className="pvc-fieldset"><section className="adm-section"><Field label={editor.isNew ? 'Fichier du document' : 'Remplacer le fichier — facultatif'} hint="PDF, JPEG, PNG ou WebP, 5 Mo maximum."><input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" onChange={event => choose(event.target.files?.[0])}/></Field>{editor.value.filename && <div className="pvc-file-selected"><FileText size={22}/><span><strong>{editor.value.filename}</strong><small>{fileSize(editor.value.size)}{editor.file ? ' · prêt à importer' : ' · fichier actuel'}</small></span></div>}<Field label="Titre du document"><input value={editor.value.title} required maxLength={200} onChange={event => set('title', event.target.value)}/></Field><div className="adm-grid-two"><Field label="Catégorie"><select value={editor.value.category} onChange={event => set('category', event.target.value)}>{categories.map(value => <option key={value}>{value}</option>)}</select></Field><Field label="Saison"><input value={editor.value.season} maxLength={40} onChange={event => set('season', event.target.value)}/></Field></div><Field label="Rattacher à un adhérent"><select value={editor.value.memberId} onChange={event => set('memberId', event.target.value)}><option value="">Document commun au bureau</option>{members.map(member => <option key={member.id} value={member.id}>{memberName(member)}{member.archived ? ' (archivé)' : ''}</option>)}</select></Field><Field label="Description — facultatif"><textarea value={editor.value.description} maxLength={2000} rows={3} onChange={event => set('description', event.target.value)}/></Field></section><p className="adm-form-note">Les questionnaires médicaux remplis restent avec l’adhérent et son médecin. Importez ici les pièces administratives nécessaires au club.</p></fieldset>{(context.error || localError) && <button className="adm-text-link" type="button" disabled={busy} onClick={async () => { if (!window.confirm('Actualiser et fermer ce formulaire ? Les modifications non enregistrées seront abandonnées.')) return; if (await context.reload()) { setEditor(null); setLocalError(''); } }}>Actualiser les documents et reprendre la saisie</button>}</form>
     </PrivateDialog>}

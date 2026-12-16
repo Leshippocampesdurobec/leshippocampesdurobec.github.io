@@ -1,11 +1,13 @@
 # Les Hippocampes du Robec — site public
 
-Sources du site du club pour le dépôt **Durstyone/Hippocampes** et GitHub Pages.
+Sources du site du club pour le dépôt **Leshippocampesdurobec/leshippocampesdurobec.github.io** et GitHub Pages.
 Ce compte et ce dépôt sont propres au club.
 
 ## Adresse et publication
 
-L’adresse du site publié est `https://durstyone.github.io/Hippocampes/`.
+La migration de l’adresse est préparée. Le compte et le dépôt doivent être renommés avant le prochain déploiement ; voir [la procédure de changement d’adresse](docs/CHANGEMENT-ADRESSE.md).
+
+L’adresse cible du site est `https://leshippocampesdurobec.github.io/`.
 Le dépôt est public et la source **Settings → Pages → Source : GitHub Actions**
 est activée. Le premier déploiement public a été vérifié le 27 novembre 2026.
 Un nom de domaine payant est facultatif.
@@ -50,11 +52,11 @@ récupérées restent des liens vers leur source.
 
 ## Administration
 
-L’[administration intégrée](https://durstyone.github.io/Hippocampes/admin/) propose des formulaires pour les actualités, les photos, le calendrier, les documents et les informations du club. Les contenus publics sont conservés dans **Durstyone/Hippocampes** et publiés par GitHub Actions.
+L’[administration intégrée](https://leshippocampesdurobec.github.io/admin/) propose des formulaires pour les actualités, les photos, le calendrier, les documents et les informations du club. Les contenus publics sont conservés dans **Leshippocampesdurobec/leshippocampesdurobec.github.io** et publiés par GitHub Actions.
 
-Les fiches adhérents et les pièces privées utilisent le dépôt **privé Durstyone/Hippocampes-prive**, jamais le dossier de publication de ce dépôt. L’accès est vérifié par GitHub à chaque opération privée. **Accès et droits** permet au propriétaire de gérer les collaborateurs et les invitations par dépôt ; aucun rôle fin par rubrique n’est simulé.
+Les fiches adhérents et les pièces privées utilisent le dépôt **privé Leshippocampesdurobec/Hippocampes-prive**, jamais le dossier de publication de ce dépôt. L’accès est vérifié par GitHub à chaque opération privée. **Accès et droits** permet au propriétaire de gérer les collaborateurs et les invitations par dépôt ; aucun rôle fin par rubrique n’est simulé.
 
-La page [Documents](https://durstyone.github.io/Hippocampes/documents/) donne directement accès au dossier d’adhésion vierge 2026–2027, au règlement, aux statuts et à la documentation TIV. Les nouveaux PDF publics sont conservés dans `public/documents/fichiers/` et leurs fiches dans `github-pages/content/documents/`.
+La page [Documents](https://leshippocampesdurobec.github.io/documents/) donne directement accès au dossier d’adhésion vierge 2026–2027, au règlement, aux statuts et à la documentation TIV. Les nouveaux PDF publics sont conservés dans `public/documents/fichiers/` et leurs fiches dans `github-pages/content/documents/`.
 
 La connexion de l’éditeur utilise un jeton en mémoire dans l’onglet. Le propriétaire peut utiliser un jeton à accès fin limité aux deux dépôts ; les collaborateurs d’un dépôt personnel utilisent un jeton classique dont la portée est plus large. Les permissions et les limites sont détaillées dans le [guide d’administration](docs/ADMINISTRATION.md). Pages CMS reste disponible pour les collections configurées dans `.pages.yml`.
 

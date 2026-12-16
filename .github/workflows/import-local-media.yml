@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   import:
-    if: github.repository == 'Durstyone/Hippocampes' && github.ref == 'refs/heads/main'
+    if: github.repository == 'Leshippocampesdurobec/leshippocampesdurobec.github.io' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

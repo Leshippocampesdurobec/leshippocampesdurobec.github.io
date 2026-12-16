@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import {
   GitHubPrivateClubClient, PrivateClubError, PRIVATE_CLUB_REPOSITORY,
-  PRIVATE_CLUB_MEMBERS_PATH, PRIVATE_CLUB_DOCUMENTS_PATH, PRIVATE_CLUB_MAX_FILE_BYTES,
-  validatePrivateMember, validatePrivateDocument, validatePrivateFile,
+  PRIVATE_CLUB_MEMBERS_PATH, PRIVATE_CLUB_DOCUMENTS_PATH, PRIVATE_CLUB_DIPLOMAS_PATH, PRIVATE_CLUB_MAX_FILE_BYTES,
+  validatePrivateMember, validatePrivateDocument, validatePrivateFile, validatePrivateDiploma,
+  validatePrivateMemberImport, previewPrivateMemberImport, matchesMemberDiplomas,
 } from '../lib/github-private-club.ts';
 
 // Fictional records and an in-memory Git implementation. No network or real data.
@@ -16,7 +17,7 @@ const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwM
 const pngBytes = Buffer.from(png, 'base64');
 const member = validatePrivateMember({ id: memberId, firstName: 'Élodie', lastName: 'Exemple', email: 'exemple@example.invalid', season: '2026–2027', groups: ['Apnée'], notes: 'Dossier fictif de vérification.' });
 const document = validatePrivateDocument({ id: documentId, title: 'Document fictif', category: 'Adhésion', memberId, season: '2026–2027', description: 'Fichier de vérification.', filename: 'fiche.png', filePath, mimeType: 'image/png', size: pngBytes.length });
-const serialize = (key, records) => JSON.stringify({ version: 1, [key]: records });
+const serialize = (key, records, version = 1) => JSON.stringify({ version, [key]: records });
 const jsonResponse = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 
 function backend(options = {}) {
@@ -29,7 +30,8 @@ function backend(options = {}) {
     blobs.set(digest, bytes); return { sha: digest, size: bytes.length, mode: '100644', type: 'blob' };
   };
   const entries = [{ path: 'README.md', ...blob('Private test repository') }];
-  if (!options.empty) entries.push({ path: PRIVATE_CLUB_MEMBERS_PATH, ...blob(serialize('members', [member])) });
+  if (!options.empty) entries.push({ path: PRIVATE_CLUB_MEMBERS_PATH, ...blob(serialize('members', options.members ?? [member], options.memberVersion ?? 1)) });
+  if (options.diplomas) entries.push({ path: PRIVATE_CLUB_DIPLOMAS_PATH, ...blob(serialize('diplomas', options.diplomas)) });
   if (options.withDocument) {
     entries.push({ path: PRIVATE_CLUB_DOCUMENTS_PATH, ...blob(serialize('documents', [document])) });
     entries.push({ path: filePath, ...blob(pngBytes) });
@@ -57,7 +59,7 @@ function backend(options = {}) {
     }
     calls.push({ path, method, body });
     if (options.errorStatus) return jsonResponse({ message: `Private server detail ${token}` }, options.errorStatus);
-    if (path === '/user') return jsonResponse({ login: options.login ?? 'Durstyone', avatar_url: 'https://avatars.githubusercontent.com/u/1' });
+    if (path === '/user') return jsonResponse({ login: options.login ?? 'Leshippocampesdurobec', avatar_url: 'https://avatars.githubusercontent.com/u/1' });
     assert.ok(path.startsWith(`/repos/${PRIVATE_CLUB_REPOSITORY}`), 'A request escaped the private repository.');
     if (path === `/repos/${PRIVATE_CLUB_REPOSITORY}`) return jsonResponse({ full_name: PRIVATE_CLUB_REPOSITORY, private: privateRepo, visibility: privateRepo ? 'private' : 'public', has_pages: hasPages, ...(options.permissions === null ? {} : { permissions: options.permissions ?? { push: true } }) });
     if (method === 'GET' && path.endsWith('/git/ref/heads/main')) {
@@ -209,7 +211,7 @@ for (const options of [{ privateRepo: false }, { hasPages: true }, { permissions
 }
 {
   const api = backend({ permissions: null });
-  assert.equal((await new GitHubPrivateClubClient(token, api.fetcher).connect()).login, 'Durstyone');
+  assert.equal((await new GitHubPrivateClubClient(token, api.fetcher).connect()).login, 'Leshippocampesdurobec');
 }
 {
   const classic = 'ghp_' + 'c'.repeat(36);
@@ -243,4 +245,178 @@ for (const options of [{ privateRepo: false }, { hasPages: true }, { permissions
   const api = backend({ errorStatus: 401 });
   await assert.rejects(() => new GitHubPrivateClubClient(token, api.fetcher).connect(), error => error.code === 'authentication' && !error.message.includes(token));
 }
-console.log('Private club: private repository checks, schema and file validation, atomic saves, concurrent edits, archive/restore, authenticated downloads and token cleanup passed. No real network or member data.');
+
+const diplomaIdA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const diplomaIdB = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const alternateDiplomaId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+const memberIdB = '44444444-4444-4444-8444-444444444444';
+const memberIdC = '55555555-5555-4555-8555-555555555555';
+const memberIdD = '66666666-6666-4666-8666-666666666666';
+const diplomaA = validatePrivateDiploma({ id: diplomaIdA, name: 'Diplôme fictif A', category: 'Apnée', description: 'Exemple sans valeur de certification.' });
+const diplomaB = validatePrivateDiploma({ id: diplomaIdB, name: 'Diplôme fictif B', category: 'Autre' });
+
+assert.deepEqual(validatePrivateMember({ id: memberId, firstName: 'Test', lastName: 'Fictif', level: 'Ancien niveau', training: ['Préparation fictive'] }).diplomaIds, [], 'Legacy levels and preparations must never invent a diploma.');
+assert.throws(() => validatePrivateMember({ ...member, birthDate: '2000-02-30' }), /date valide/);
+assert.throws(() => validatePrivateMember({ ...member, diplomaIds: ['../catalogue'] }), /identifiant/);
+assert.throws(() => validatePrivateDiploma({ ...diplomaA, name: ' ' }), /obligatoire/);
+assert.throws(() => validatePrivateDiploma({ ...diplomaA, permissions: 'admin' }), /champ/);
+assert.deepEqual(validatePrivateMember({ ...member, diplomaIds: [diplomaIdA, diplomaIdA] }).diplomaIds, [diplomaIdA]);
+assert.equal(matchesMemberDiplomas({ diplomaIds: [diplomaIdA, diplomaIdB] }, [diplomaIdA], 'any'), true);
+assert.equal(matchesMemberDiplomas({ diplomaIds: [diplomaIdA] }, [diplomaIdA, diplomaIdB], 'any'), true);
+assert.equal(matchesMemberDiplomas({ diplomaIds: [diplomaIdA] }, [diplomaIdA, diplomaIdB], 'all'), false);
+assert.equal(matchesMemberDiplomas({ diplomaIds: [diplomaIdA, diplomaIdB] }, [diplomaIdA, diplomaIdB], 'all'), true);
+assert.equal(matchesMemberDiplomas({ diplomaIds: [] }, [diplomaIdA], 'any'), false);
+assert.equal(matchesMemberDiplomas({ diplomaIds: [] }, [], 'all'), true);
+
+{
+  const legacy = { id: memberId, firstName: 'Ancien', lastName: 'Fictif', level: 'Niveau non converti' };
+  const api = backend({ members: [legacy], memberVersion: 1 });
+  const client = new GitHubPrivateClubClient(token, api.fetcher);
+  const loaded = await client.load();
+  assert.deepEqual(loaded.diplomas, []); assert.deepEqual(loaded.members[0].diplomaIds, []);
+  assert.equal(loaded.members[0].level, legacy.level); assert.equal(loaded.members[0].birthDate, '');
+  assert.equal(loaded.members[0].secondaryPhone, '');
+  await client.saveMember(loaded.members[0], loaded);
+  assert.equal(JSON.parse(api.bytes(PRIVATE_CLUB_MEMBERS_PATH)).version, 2);
+  assert.equal((await client.load()).members[0].level, legacy.level);
+}
+{
+  const api = backend({ empty: true });
+  const client = new GitHubPrivateClubClient(token, api.fetcher);
+  await client.saveDiploma(diplomaA, await client.load());
+  await client.saveDiploma(diplomaB, await client.load());
+  await client.saveMember({ ...member, diplomaIds: [diplomaIdA, diplomaIdB] }, await client.load());
+  const withDiplomas = await client.load();
+  assert.deepEqual(withDiplomas.members[0].diplomaIds, [diplomaIdA, diplomaIdB]);
+  await client.saveDiploma({ ...withDiplomas.diplomas[0], name: 'Libellé modifié' }, withDiplomas);
+  const renamed = await client.load();
+  assert.equal(renamed.diplomas[0].name, 'Libellé modifié');
+  assert.deepEqual(renamed.members[0].diplomaIds, [diplomaIdA, diplomaIdB], 'Renaming a diploma preserves all assignments through its stable id.');
+  await client.saveMember({ ...renamed.members[0], diplomaIds: [diplomaIdB] }, renamed);
+  const fewer = await client.load();
+  assert.deepEqual(fewer.members[0].diplomaIds, [diplomaIdB]);
+  const writes = api.writes().length;
+  await assert.rejects(() => client.saveMember({ ...fewer.members[0], diplomaIds: [alternateDiplomaId] }, fewer), /absent du catalogue/);
+  await assert.rejects(() => client.saveDiploma({ ...fewer.diplomas[0], id: alternateDiplomaId, name: ' LIBELLÉ   MODIFIÉ ', category: 'apnee' }, fewer), /existe déjà/);
+  assert.equal(api.writes().length, writes, 'Invalid references and duplicate diploma labels must be rejected before writes.');
+}
+{
+  const active = { ...member, diplomaIds: [diplomaIdA, diplomaIdB], phone: 'Test privé' };
+  const archived = { ...member, id: memberIdB, firstName: 'Autre', archived: true, diplomaIds: [diplomaIdA] };
+  const api = backend({ members: [active, archived], diplomas: [diplomaA, diplomaB] });
+  const client = new GitHubPrivateClubClient(token, api.fetcher);
+  await client.deleteDiploma(diplomaIdA, await client.load());
+  assert.equal(api.writes().filter(call => call.method === 'PATCH').length, 1, 'Catalogue deletion and all member updates must share one branch change.');
+  const tree = api.writes().find(call => call.path.endsWith('/git/trees'));
+  assert.deepEqual(new Set(tree.body.tree.map(entry => entry.path)), new Set([PRIVATE_CLUB_MEMBERS_PATH, PRIVATE_CLUB_DIPLOMAS_PATH]));
+  const loaded = await client.load();
+  assert.deepEqual(loaded.diplomas.map(diploma => diploma.id), [diplomaIdB]);
+  assert.deepEqual(loaded.members[0].diplomaIds, [diplomaIdB]); assert.deepEqual(loaded.members[1].diplomaIds, []);
+  assert.equal(loaded.members[1].archived, true); assert.equal(loaded.members[0].phone, active.phone);
+  assert.equal(api.calls.some(call => call.method === 'DELETE'), false, 'This removes the current diploma, not private Git history.');
+}
+for (const changedRegister of ['members', 'diplomas']) {
+  const api = backend({ members: [{ ...member, diplomaIds: [diplomaIdA] }], diplomas: [diplomaA] });
+  const client = new GitHubPrivateClubClient(token, api.fetcher);
+  const opened = await client.load();
+  api.changeFile(changedRegister === 'members' ? PRIVATE_CLUB_MEMBERS_PATH : PRIVATE_CLUB_DIPLOMAS_PATH,
+    serialize(changedRegister, changedRegister === 'members' ? [{ ...member, diplomaIds: [diplomaIdA], phone: 'Autre modification' }] : [{ ...diplomaA, name: 'Autre libellé' }]));
+  await assert.rejects(() => client.deleteDiploma(diplomaIdA, opened), error => error.code === 'conflict');
+  assert.equal(api.writes().length, 0, 'Concurrent changes in either register must stop a cascading delete.');
+}
+{
+  const api = backend({ members: [{ ...member, diplomaIds: [diplomaIdA] }] });
+  await assert.rejects(() => new GitHubPrivateClubClient(token, api.fetcher).load(), /absent du catalogue/);
+  assert.equal(api.writes().length, 0);
+}
+{
+  // The actual import may have no diploma information. A populated legacy level stays separate.
+  const api = backend({ empty: true });
+  const client = new GitHubPrivateClubClient(token, api.fetcher);
+  const payload = validatePrivateMemberImport({ version: 1, diplomas: [], members: [{ ...member, level: 'Information source non qualifiée', diplomaIds: [] }] });
+  const result = await client.importMembers(payload, await client.load());
+  assert.equal(result.added, 1); assert.equal(result.newDiplomas, 0);
+  const loaded = await client.load();
+  assert.deepEqual(loaded.diplomas, []); assert.deepEqual(loaded.members[0].diplomaIds, []);
+  assert.equal(loaded.members[0].level, payload.members[0].level);
+}
+{
+  const api = backend({ empty: true });
+  const client = new GitHubPrivateClubClient(token, api.fetcher);
+  const payload = validatePrivateMemberImport({ version: 1, diplomas: [diplomaA, diplomaB], members: [
+    { ...member, birthDate: '1990-01-01', licenseNumber: 'TEST 0001', diplomaIds: [diplomaIdA, diplomaIdB] },
+    { ...member, id: memberIdB, firstName: 'Camille', birthDate: '1992-02-02', licenseNumber: 'TEST 0002', diplomaIds: [diplomaIdB] },
+  ] });
+  const initial = await client.load();
+  const namesakes = validatePrivateMemberImport({ version: 1, diplomas: [], members: [{ ...member, birthDate: '1970-01-01' }, { ...member, id: memberIdB, birthDate: '2000-01-01' }] });
+  assert.equal(previewPrivateMemberImport(namesakes, initial).added, 2, 'Namesakes with different birth dates and a shared email must remain distinct.');
+  assert.deepEqual(previewPrivateMemberImport(payload, initial), { added: 2, skipped: 0, newDiplomas: 2, matchedDiplomas: 0 });
+  const imported = await client.importMembers(payload, initial);
+  assert.equal(imported.added, 2, 'Shared family email must not merge different people.');
+  assert.equal(imported.newDiplomas, 2); assert.equal(imported.changed, true);
+  assert.equal(api.writes().filter(call => call.method === 'PATCH').length, 1, 'Importing members and catalogue must be atomic.');
+  const loaded = await client.load();
+  assert.equal(loaded.members.length, 2); assert.equal(loaded.diplomas.length, 2);
+  const writes = api.writes().length;
+  const repeated = await client.importMembers(payload, loaded);
+  assert.equal(repeated.changed, false); assert.equal(repeated.added, 0); assert.equal(repeated.skipped, 2);
+  assert.equal(repeated.matchedDiplomas, 2); assert.equal(api.writes().length, writes, 'Repeated import must not create duplicates or an empty commit.');
+  await client.saveMember({ ...loaded.members[0], phone: 'Modification admin à conserver' }, loaded);
+  const edited = await client.load();
+  const duplicates = validatePrivateMemberImport({ ...payload, members: [
+    { ...payload.members[0], id: memberIdC, licenseNumber: 'test0001' },
+    { ...payload.members[1], id: memberIdD, licenseNumber: '', email: '' },
+  ] });
+  const duplicateResult = await client.importMembers(duplicates, edited);
+  assert.equal(duplicateResult.skipped, 2, 'Stable licence and name + birth date must deduplicate even with new UUIDs.');
+  assert.equal((await client.load()).members[0].phone, 'Modification admin à conserver');
+  const mappedPayload = validatePrivateMemberImport({ version: 1, diplomas: [{ ...diplomaA, id: alternateDiplomaId, category: 'apnee', name: 'DIPLÔME FICTIF A' }], members: [{ ...member, id: memberIdC, firstName: 'Morgan', diplomaIds: [alternateDiplomaId] }] });
+  const mappedResult = await client.importMembers(mappedPayload, await client.load());
+  assert.equal(mappedResult.newDiplomas, 0); assert.equal(mappedResult.matchedDiplomas, 1);
+  assert.deepEqual((await client.load()).members.find(item => item.id === memberIdC).diplomaIds, [diplomaIdA], 'Existing same-name catalogue entries are reused with stable references.');
+  const beforeInvalid = api.writes().length;
+  const beforeInvalidSnapshot = await client.load();
+  await assert.rejects(() => client.importMembers({ version: 1, diplomas: [], members: [{ ...member, diplomaIds: [diplomaIdA] }] }, beforeInvalidSnapshot), /absent du catalogue/);
+  assert.equal(api.writes().length, beforeInvalid);
+}
+{
+  const api = backend({ empty: true });
+  const client = new GitHubPrivateClubClient(token, api.fetcher);
+  await client.saveMember({ ...member, diplomaIds: [diplomaIdA] }, await client.load(), [diplomaA]);
+  assert.equal(api.writes().filter(call => call.method === 'PATCH').length, 1, 'Creating a diploma in a member form and assigning it must be atomic.');
+  const loaded = await client.load();
+  assert.deepEqual(loaded.members[0].diplomaIds, [diplomaIdA]);
+  assert.equal(loaded.diplomas[0].id, diplomaIdA);
+}
+{
+  const api = backend({ members: [{ ...member, diplomaIds: [diplomaIdA] }, { ...member, id: memberIdB, firstName: 'Autre', diplomaIds: [] }, { ...member, id: memberIdC, firstName: 'Non sélectionné', diplomaIds: [] }], diplomas: [diplomaA, diplomaB] });
+  const client = new GitHubPrivateClubClient(token, api.fetcher);
+  const result = await client.assignDiplomas([memberId, memberIdB], [diplomaIdB], 'add', await client.load());
+  assert.equal(result.updatedMembers, 2); assert.equal(result.changed, true);
+  assert.equal(api.writes().filter(call => call.method === 'PATCH').length, 1, 'Batch assignment must publish one atomic private commit.');
+  const assigned = await client.load();
+  assert.deepEqual(assigned.members[0].diplomaIds, [diplomaIdA, diplomaIdB], 'Batch addition preserves previously acquired diplomas.');
+  assert.deepEqual(assigned.members[1].diplomaIds, [diplomaIdB]); assert.deepEqual(assigned.members[2].diplomaIds, []);
+  const beforeRepeated = api.writes().length;
+  const repeated = await client.assignDiplomas([memberId, memberIdB], [diplomaIdB], 'add', assigned);
+  assert.equal(repeated.changed, false); assert.equal(repeated.updatedMembers, 0); assert.equal(api.writes().length, beforeRepeated);
+  await client.assignDiplomas([memberId, memberIdB], [diplomaIdB], 'remove', assigned);
+  const removed = await client.load();
+  assert.deepEqual(removed.members[0].diplomaIds, [diplomaIdA], 'Batch removal must preserve every other diploma.');
+  assert.deepEqual(removed.members[1].diplomaIds, []);
+  const beforeInvalid = api.writes().length;
+  await assert.rejects(() => client.assignDiplomas([memberIdD], [diplomaIdA], 'add', removed), /absent du registre/);
+  await assert.rejects(() => client.assignDiplomas([memberId], [alternateDiplomaId], 'add', removed), /absent du catalogue/);
+  assert.equal(api.writes().length, beforeInvalid);
+  api.changeFile(PRIVATE_CLUB_MEMBERS_PATH, serialize('members', removed.members.map(item => item.id === memberId ? { ...item, phone: 'Modification concurrente' } : item), 2));
+  await assert.rejects(() => client.assignDiplomas([memberId], [diplomaIdB], 'add', removed), error => error.code === 'conflict');
+  assert.equal(api.writes().length, beforeInvalid, 'A stale multi-member selection cannot overwrite concurrent edits.');
+}
+{
+  const api = backend({ members: [{ ...member, role: 'admin' }], login: 'OnlyPublicEditor', permissions: { pull: false, push: false } });
+  const client = new GitHubPrivateClubClient(token, api.fetcher);
+  await assert.rejects(() => client.load(), error => error.code === 'permission');
+  assert.ok(!api.calls.some(call => call.path.includes('/git/')), 'An admin label in a dossier cannot grant private GitHub access or load any member.');
+  assert.equal(api.writes().length, 0);
+}
+console.log('Private club: private/admin access, legacy registers, diploma CRUD and filters, atomic assignment removal, idempotent imports, concurrent edits, document validation and token cleanup passed. No real network or member data.');

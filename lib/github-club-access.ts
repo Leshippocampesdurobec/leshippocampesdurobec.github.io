@@ -1,7 +1,7 @@
 /** Real GitHub collaboration on two fixed personal repositories, never a client-only role matrix. */
 export type ClubAccessScope = 'site' | 'private';
-export const CLUB_ACCESS_OWNER = 'Durstyone';
-export const CLUB_ACCESS_REPOSITORIES: Record<ClubAccessScope, string> = { site: 'Durstyone/Hippocampes', private: 'Durstyone/Hippocampes-prive' };
+export const CLUB_ACCESS_OWNER = 'Leshippocampesdurobec';
+export const CLUB_ACCESS_REPOSITORIES: Record<ClubAccessScope, string> = { site: 'Leshippocampesdurobec/leshippocampesdurobec.github.io', private: 'Leshippocampesdurobec/Hippocampes-prive' };
 export interface ClubAccessUser { id: number; login: string; name: string; avatarUrl: string; profileUrl: string }
 export interface ClubCollaborator { user: ClubAccessUser; owner: boolean }
 export interface ClubInvitation { id: number; user: ClubAccessUser | null; createdAt: string }
@@ -42,7 +42,7 @@ export class GitHubClubAccessClient {
   #mutating = false;
   constructor(token: string, fetcher: typeof fetch = fetch) {
     const value = token.trim();
-    if (!/^github_pat_[A-Za-z0-9_]{20,250}$/.test(value)) invalid('Pour gérer les droits, utilisez un jeton à accès fin du propriétaire Durstyone.');
+    if (!/^github_pat_[A-Za-z0-9_]{20,250}$/.test(value)) invalid('Pour gérer les droits, utilisez un jeton à accès fin du propriétaire Leshippocampesdurobec.');
     this.#token = value; this.#fetch = fetcher;
   }
   destroy() { this.#token = ''; this.#connected = false; this.#controller.abort(); }
@@ -66,7 +66,7 @@ export class GitHubClubAccessClient {
     const repository = CLUB_ACCESS_REPOSITORIES[scope(value)];
     const result = object((await this.#request(`/repos/${repository}`)).data);
     const owner = object(result.owner);
-    if (result.full_name !== repository || owner.login !== CLUB_ACCESS_OWNER || owner.type !== 'User') throw new ClubAccessError('repository', 'Le dépôt ne correspond plus au compte personnel du club.');
+    if (typeof result.full_name !== 'string' || result.full_name.toLowerCase() !== repository.toLowerCase() || typeof owner.login !== 'string' || owner.login.toLowerCase() !== CLUB_ACCESS_OWNER.toLowerCase() || owner.type !== 'User') throw new ClubAccessError('repository', 'Le dépôt ne correspond plus au compte personnel du club.');
     if (value === 'site' && (result.private !== false || (result.visibility !== undefined && result.visibility !== 'public'))) throw new ClubAccessError('repository', 'La visibilité du dépôt du site a changé. Vérifiez ses réglages GitHub avant de modifier les accès.');
     if (value === 'private' && (result.private !== true || (result.visibility !== undefined && result.visibility !== 'private') || result.has_pages === true)) throw new ClubAccessError('privacy', 'L’accès est bloqué : le dépôt des dossiers doit rester privé et ne doit pas publier de site.');
     if (result.archived === true || result.disabled === true || (result.permissions !== undefined && object(result.permissions).admin !== true)) throw new ClubAccessError('permission', 'Le compte connecté ne dispose pas des droits du propriétaire sur ce dépôt.');
@@ -79,7 +79,7 @@ export class GitHubClubAccessClient {
   }
   async connect(): Promise<ClubAccessUser> {
     const user = parseUser((await this.#request('/user')).data, true);
-    if (user.login.toLowerCase() !== CLUB_ACCESS_OWNER.toLowerCase()) throw new ClubAccessError('owner', 'Seul le compte propriétaire Durstyone peut inviter ou retirer des responsables.');
+    if (user.login.toLowerCase() !== CLUB_ACCESS_OWNER.toLowerCase()) throw new ClubAccessError('owner', 'Seul le compte propriétaire Leshippocampesdurobec peut inviter ou retirer des responsables.');
     await this.#repository('site'); await this.#repository('private');
     this.#connected = true; return user;
   }

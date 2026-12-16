@@ -4,3 +4,9 @@ outputs/
 *.pem
 *.sqlite*
 .DS_Store
+/club/
+/private-members-import/
+/members.json
+/diplomas.json
+membres-import-prive-*.json
+membres_*.xlsx

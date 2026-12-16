@@ -2,7 +2,7 @@ import { validateSiteSettings, type PublicSiteSettings } from './public-site-set
 import { validatePublicDocument, validatePublicPdf, type PublicDocument } from './public-documents.mjs';
 
 /** The editor can write public club content in this repository only. */
-export const ADMIN_REPOSITORY = 'Durstyone/Hippocampes';
+export const ADMIN_REPOSITORY = 'Leshippocampesdurobec/leshippocampesdurobec.github.io';
 export const ADMIN_BRANCH = 'main';
 export const ADMIN_SETTINGS_PATH = 'github-pages/content/site-settings.json';
 export const ADMIN_MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -189,7 +189,7 @@ export class GitHubAdminClient {
 
   constructor(token: string, fetcher: typeof fetch = fetch) {
     const trimmed = token.trim();
-    if (!/^(?:github_pat_[A-Za-z0-9_]{20,250}|ghp_[A-Za-z0-9]{30,255})$/.test(trimmed)) invalid('Utilisez un jeton GitHub personnel valide. Le propriétaire peut le limiter au dépôt Hippocampes ; les collaborateurs utilisent un jeton classique.');
+    if (!/^(?:github_pat_[A-Za-z0-9_]{20,250}|ghp_[A-Za-z0-9]{30,255})$/.test(trimmed)) invalid('Utilisez un jeton GitHub personnel valide. Le propriétaire peut le limiter au dépôt leshippocampesdurobec.github.io ; les collaborateurs utilisent un jeton classique.');
     this.#token = trimmed;
     this.#fetch = fetcher;
   }
@@ -211,7 +211,7 @@ export class GitHubAdminClient {
     }
     if (!response.ok) {
       if (response.status === 401) throw new GitHubAdminError('authentication', 'Le jeton GitHub est invalide ou a expiré. Reconnectez-vous ; vos modifications restent dans le formulaire.');
-      if (response.status === 403 || response.status === 429) throw new GitHubAdminError('permission', response.headers.get('x-ratelimit-remaining') === '0' || response.status === 429 ? 'GitHub limite temporairement les requêtes. Attendez quelques instants avant de réessayer.' : 'GitHub refuse cette opération. Vérifiez que le jeton vise Hippocampes et autorise Contents en lecture et écriture.');
+      if (response.status === 403 || response.status === 429) throw new GitHubAdminError('permission', response.headers.get('x-ratelimit-remaining') === '0' || response.status === 429 ? 'GitHub limite temporairement les requêtes. Attendez quelques instants avant de réessayer.' : 'GitHub refuse cette opération. Vérifiez que le jeton vise leshippocampesdurobec.github.io et autorise Contents en lecture et écriture.');
       if (response.status === 409 || response.status === 422) throw new GitHubAdminError('conflict', 'Le dépôt a changé ou GitHub a refusé cette modification. Vos saisies sont conservées. Rechargez les contenus avant de réessayer.');
       if (response.status === 404) throw new GitHubAdminError('not-found', 'Le contenu GitHub est introuvable ou le jeton ne permet pas d’y accéder.');
       throw new GitHubAdminError('service', 'GitHub n’a pas confirmé l’opération. Vos modifications restent dans le formulaire.');
@@ -230,7 +230,7 @@ export class GitHubAdminClient {
     // the token's Contents permission. A read check is not a proof of write scope.
     const owner = user.login.toLowerCase() === ADMIN_REPOSITORY.split('/')[0].toLowerCase();
     const hasAccess = repo.permissions === undefined ? owner : object(repo.permissions, 'Les droits GitHub').push === true;
-    if (typeof repo.full_name !== 'string' || repo.full_name.toLowerCase() !== ADMIN_REPOSITORY.toLowerCase() || !hasAccess) throw new GitHubAdminError('permission', 'Ce compte GitHub ne possède pas les droits d’écriture sur Durstyone/Hippocampes.');
+    if (typeof repo.full_name !== 'string' || repo.full_name.toLowerCase() !== ADMIN_REPOSITORY.toLowerCase() || !hasAccess) throw new GitHubAdminError('permission', 'Ce compte GitHub ne possède pas les droits d’écriture sur Leshippocampesdurobec/leshippocampesdurobec.github.io.');
     this.#connected = true;
     const avatar = typeof user.avatar_url === 'string' && /^https:\/\/avatars\.githubusercontent\.com\//.test(user.avatar_url) ? user.avatar_url : '';
     return { login: user.login, avatarUrl: avatar };

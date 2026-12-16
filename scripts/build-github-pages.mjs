@@ -389,7 +389,7 @@ if (siteUrl && !preview) {
 const outputFiles = await filesIn(www);
 for (const filename of outputFiles) {
   const path = relative(www, filename).split(sep).join('/');
-  if (/^(?:club|data|private|members)\/|(?:^|\/)(?:members|club-records|club-documents|private-members|private-documents)\.json$/i.test(path)) throw new Error(`Donnée privée interdite dans la publication : ${path}`);
+  if (/^(?:club|data|private|members)\/|(?:^|\/)(?:members|diplomas|club-records|club-documents|private-members|private-documents|membres-import-prive[^/]*)\.json$|(?:^|\/)membres_[^/]*\.xlsx$/i.test(path)) throw new Error(`Donnée privée interdite dans la publication : ${path}`);
 }
 const publishedMedia = outputFiles.filter(filename => imagePattern.test(filename) || videoPattern.test(filename));
 const unexpectedMedia = publishedMedia.filter(filename => !localMedia.has('/' + relative(www, filename).split(sep).join('/')));

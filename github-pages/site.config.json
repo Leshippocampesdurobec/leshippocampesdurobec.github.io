@@ -1,7 +1,8 @@
 {
-  "basePath": "/Hippocampes/",
+  "basePath": "/",
   "domain": "",
   "mediaBaseUrl": "",
   "mediaMap": {},
-  "clubUrl": ""
+  "clubUrl": "",
+  "siteUrl": "https://leshippocampesdurobec.github.io/"
 }
