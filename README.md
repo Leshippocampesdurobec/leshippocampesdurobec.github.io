@@ -104,9 +104,10 @@ en ouvre les inscriptions.
 Les interfaces et le service sont préparés dans cette version, mais **le service
 membre n’est pas déployé et `github-pages/member-calendar.config.json` conserve
 `enabled: false`**. La publication sur GitHub Pages ne crée aucun compte, n’envoie
-aucune invitation et n’active pas les inscriptions par e-mail. Les parcours réels
-de compte, de confirmation, de SMTP et de récupération restent à configurer et
-à vérifier avant l’ouverture.
+aucune invitation et n’active pas les inscriptions par e-mail. Les écrans de
+première activation et de mot de passe oublié sont préparés ; le projet Auth,
+les modèles d’e-mail et l’expéditeur SMTP restent à configurer et à vérifier
+avec un compte pilote avant l’ouverture.
 
 Après activation, chaque membre pourra s’inscrire ou annuler sa propre
 participation aux événements accessibles. L’administration prépare les tarifs
