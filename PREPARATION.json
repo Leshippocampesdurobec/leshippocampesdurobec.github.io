@@ -1,6 +1,9 @@
 {
   "target": "GitHub Pages",
-  "published": false,
+  "published": true,
+  "publishedOn": "2026-12-16",
+  "publicationCommit": "b00cc732532c205b7717880d0373ead0e980fd1a",
+  "publicationWorkflow": "https://github.com/Leshippocampesdurobec/leshippocampesdurobec.github.io/actions/runs/49834195833",
   "mediaIncluded": true,
   "backendIncluded": false,
   "sourceSiteIdentityIncluded": false,
@@ -11,11 +14,9 @@
   "cmsMediaBytes": 733064,
   "mediaMode": "local-temporary",
   "nextSteps": [
-    "Vérifier la disponibilité puis renommer le compte GitHub du club en Leshippocampesdurobec",
-    "Renommer le dépôt public en leshippocampesdurobec.github.io",
-    "Publier la version préparée et vérifier la réussite du travail deploy",
-    "Contrôler le site, ses médias et son administration à la nouvelle adresse",
-    "Vérifier les autorisations du dépôt privé sous le nouveau propriétaire"
+    "Mettre à jour les liens diffusés par le club et les éventuels clones locaux",
+    "Utiliser l’administration intégrée pour les contenus et les dossiers autorisés",
+    "Vérifier l’autorisation Pages CMS lors de sa prochaine utilisation"
   ],
   "repository": "https://github.com/Leshippocampesdurobec/leshippocampesdurobec.github.io",
   "repositoryVisibility": "public",
@@ -26,7 +27,7 @@
   "siteUrl": "https://leshippocampesdurobec.github.io/",
   "administration": {
     "publicContentEditor": "Administration intégrée et Pages CMS",
-    "editorAuthorization": "to-verify-after-rename",
+    "editorAuthorization": "not-rechecked-after-rename",
     "editorActivatedOn": "2026-11-28",
     "editorUrl": "https://app.pagescms.org/leshippocampesdurobec/leshippocampesdurobec.github.io/main/file/site",
     "clubPortal": "https://leshippocampesdurobec.github.io/admin/",

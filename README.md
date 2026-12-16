@@ -5,12 +5,14 @@ Ce compte et ce dépôt sont propres au club.
 
 ## Adresse et publication
 
-La migration de l’adresse est préparée. Le compte et le dépôt doivent être renommés avant le prochain déploiement ; voir [la procédure de changement d’adresse](docs/CHANGEMENT-ADRESSE.md).
+La migration de l’adresse est réalisée depuis le **16 décembre 2026**. Le compte et le dépôt existants ont été renommés ; voir [le compte rendu du changement d’adresse](docs/CHANGEMENT-ADRESSE.md).
 
-L’adresse cible du site est `https://leshippocampesdurobec.github.io/`.
+Le [site public](https://leshippocampesdurobec.github.io/) est actif à sa nouvelle adresse depuis cette date.
 Le dépôt est public et la source **Settings → Pages → Source : GitHub Actions**
 est activée. Le premier déploiement public a été vérifié le 27 novembre 2026.
 Un nom de domaine payant est facultatif.
+
+La [PR nº 6](https://github.com/Leshippocampesdurobec/leshippocampesdurobec.github.io/pull/6) a été fusionnée et son [déploiement GitHub Pages](https://github.com/Leshippocampesdurobec/leshippocampesdurobec.github.io/actions/runs/49834195833) a réussi. L’accueil et l’écran d’accès protégé de l’administration ont été vérifiés en ligne.
 
 Le workflow vérifie le code, les images et les fichiers construits, puis publie le
 site. Il faut vérifier la réussite de l’étape de déploiement dans **Actions** :
@@ -58,7 +60,7 @@ Les fiches adhérents et les pièces privées utilisent le dépôt **privé Lesh
 
 La page [Documents](https://leshippocampesdurobec.github.io/documents/) donne directement accès au dossier d’adhésion vierge 2026–2027, au règlement, aux statuts et à la documentation TIV. Les nouveaux PDF publics sont conservés dans `public/documents/fichiers/` et leurs fiches dans `github-pages/content/documents/`.
 
-La connexion de l’éditeur utilise un jeton en mémoire dans l’onglet. Le propriétaire peut utiliser un jeton à accès fin limité aux deux dépôts ; les collaborateurs d’un dépôt personnel utilisent un jeton classique dont la portée est plus large. Les permissions et les limites sont détaillées dans le [guide d’administration](docs/ADMINISTRATION.md). Pages CMS reste disponible pour les collections configurées dans `.pages.yml`.
+La connexion de l’éditeur utilise un jeton en mémoire dans l’onglet. Le propriétaire peut utiliser un jeton à accès fin limité aux deux dépôts ; les collaborateurs d’un dépôt personnel utilisent un jeton classique dont la portée est plus large. Les permissions et les limites sont détaillées dans le [guide d’administration](docs/ADMINISTRATION.md). Pages CMS reste configuré pour les collections de `.pages.yml` ; son autorisation sur le dépôt renommé n’a pas été recontrôlée.
 
 Les liens **Voir le site** et **Retour au site** ouvrent toujours le site public GitHub Pages. Le site et les données du club restent indépendants de tout projet professionnel.
 
