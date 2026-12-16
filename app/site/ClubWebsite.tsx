@@ -120,18 +120,7 @@ export default function ClubWebsite() {
     <a className="site-skip" href="#contenu">Aller au contenu</a>
     <PublicHeader />
     <main id="contenu">
-      {latestNews ? <section className="site-container apnea-home-latest" aria-labelledby="latest-news-title">
-        <div className="apnea-home-latest-layout">
-          <div className="apnea-home-latest-copy">
-            <p className="apnea-kicker">DERNIÈRE ACTUALITÉ</p>
-            <p className="apnea-home-latest-meta"><span>{latestNews.category}</span><time dateTime={latestNews.date}>{newsDate(latestNews.date)}</time></p>
-            <h1 id="latest-news-title">{latestNews.title}</h1>
-            {latestNews.summary && <p className="apnea-home-latest-summary">{latestNews.summary}</p>}
-            <div className="apnea-home-latest-actions"><a className="apnea-home-button apnea-home-button-primary" href={siteUrl(latestNews.url)}>Lire l’actualité</a><a className="apnea-home-text-link" href={siteUrl('/actualites/')}>Toutes les actualités</a></div>
-          </div>
-          <a className="apnea-home-latest-image" href={siteUrl(latestNews.url)} aria-label={'Lire l’actualité : ' + latestNews.title}>{latestNews.image ? <img src={mediaUrl(latestNews.image)} alt={latestNews.alt} width="1600" height="1000" fetchPriority="high"/> : <Waves size={64} strokeWidth={1} aria-hidden="true"/>}</a>
-        </div>
-      </section> : <section className="apnea-home-hero">
+      <section className="apnea-home-hero">
         <div className="site-container apnea-home-hero-inner">
           <div className="apnea-home-hero-copy">
             <p className="apnea-kicker">APNÉE & PLONGÉE · DARNÉTAL</p>
@@ -143,6 +132,19 @@ export default function ClubWebsite() {
             </div>
           </div>
           <div className="apnea-home-hero-note"><span>Une passion qui nous rassemble</span><strong>Club associatif depuis 2001</strong></div>
+        </div>
+      </section>
+
+      {latestNews && <section className="site-container apnea-home-latest" aria-labelledby="latest-news-title">
+        <div className="apnea-home-latest-layout">
+          <div className="apnea-home-latest-copy">
+            <p className="apnea-kicker">DERNIÈRE ACTUALITÉ</p>
+            <p className="apnea-home-latest-meta"><span>{latestNews.category}</span><time dateTime={latestNews.date}>{newsDate(latestNews.date)}</time></p>
+            <h2 id="latest-news-title">{latestNews.title}</h2>
+            {latestNews.summary && <p className="apnea-home-latest-summary">{latestNews.summary}</p>}
+            <div className="apnea-home-latest-actions"><a className="apnea-home-button apnea-home-button-primary" href={siteUrl(latestNews.url)}>Lire l’actualité</a><a className="apnea-home-text-link" href={siteUrl('/actualites/')}>Toutes les actualités</a></div>
+          </div>
+          <a className="apnea-home-latest-image" href={siteUrl(latestNews.url)} aria-label={'Lire l’actualité : ' + latestNews.title}>{latestNews.image ? <img src={mediaUrl(latestNews.image)} alt={latestNews.alt} width="1600" height="1000" fetchPriority="high"/> : <Waves size={64} strokeWidth={1} aria-hidden="true"/>}</a>
         </div>
       </section>}
 
