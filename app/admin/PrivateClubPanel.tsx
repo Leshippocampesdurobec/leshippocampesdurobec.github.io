@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Archive, Check, ChevronDown, Download, FileCheck2, FileText, FolderLock, GraduationCap, KeyRound, LoaderCircle, LockKeyhole, LogOut, Pencil, Plus, RefreshCw, Search, ShieldCheck, Trash2, Upload, Users, X } from 'lucide-react';
 import { GitHubPrivateClubClient, PrivateClubError, PRIVATE_CLUB_MAX_FILE_BYTES, PRIVATE_CLUB_MAX_IMPORT_BYTES, PRIVATE_CLUB_REPOSITORY, getMemberCalendarAccess, matchesMemberDiplomas, previewPrivateMemberImport, validatePrivateDiploma, validatePrivateDocument, validatePrivateMember, validatePrivateMemberImport, type PrivateClubSnapshot, type PrivateDiploma, type PrivateDocument, type PrivateMember, type PrivateMemberImport, type PrivateMemberImportPreview } from '../../lib/github-private-club';
+import { isMemberCalendarConfigured } from '../../lib/calendar-access';
 import './private-club.css';
 
 type CommitResult = { sha: string; url: string };
@@ -28,6 +29,7 @@ const TOKEN_HELP = 'https://docs.github.com/fr/authentication/keeping-your-accou
 const STATUS: Record<PrivateMember['status'], string> = { active: 'Actif', pending: 'Dossier à compléter', inactive: 'Inactif' };
 const ROLE: Record<PrivateMember['role'], string> = { member: 'Adhérent', instructor: 'Encadrant', treasurer: 'Trésorier', admin: 'Administrateur du club' };
 const CATEGORIES = ['Adhésion', 'Administratif', 'Formation', 'Licence', 'Autre'];
+const MEMBER_ACCOUNT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function errorText(error: unknown) { return error instanceof Error ? error.message : 'L’opération n’a pas pu être confirmée. Vos saisies sont conservées.'; }
 function copy<T>(value: T): T { return JSON.parse(JSON.stringify(value)); }
@@ -211,25 +213,42 @@ function SelectionCheckbox({ checked, mixed = false, onChange, label, disabled =
   return <input ref={ref} type="checkbox" checked={checked} aria-checked={mixed ? 'mixed' : checked} aria-label={label} disabled={disabled} onChange={onChange}/>;
 }
 
-function MemberCalendarAccessFields({ value, diplomas, onChange }: { value: PrivateMember; diplomas: PrivateDiploma[]; onChange: (value: PrivateMember) => void }) {
+export function MemberCalendarAccessFields({ value, diplomas, onChange, connectionConfigured = isMemberCalendarConfigured() }: { value: PrivateMember; diplomas: PrivateDiploma[]; onChange: (value: PrivateMember) => void; connectionConfigured?: boolean }) {
   const access = getMemberCalendarAccess(value, diplomas);
   const trainers = diplomas.filter(diploma => diploma.grantsTrainingAccess && value.diplomaIds.includes(diploma.id));
-  const linkedAccount = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.calendarUserId);
+  const linkedAccount = MEMBER_ACCOUNT_UUID.test(value.calendarUserId);
+  const invalidAccount = Boolean(value.calendarUserId) && !linkedAccount;
+  const accountInputId = `pvc-member-account-${value.id}`;
+  function status(selected: boolean, eligible: boolean) {
+    if (!selected) return { label: 'Non autorisé', className: '' };
+    if (value.archived) return { label: 'Suspendu · fiche archivée', className: ' pvc-right-pending' };
+    if (!value.calendarEnabled) return { label: 'Préparé · accès membre requis', className: ' pvc-right-pending' };
+    if (!connectionConfigured) return { label: 'Préparé · connexion à activer', className: ' pvc-right-pending' };
+    if (!linkedAccount) return { label: 'Préparé · compte à associer', className: ' pvc-right-pending' };
+    return eligible ? { label: 'Prêt pour le compte associé', className: ' pvc-right-enabled' } : { label: 'Préparé · fiche à vérifier', className: ' pvc-right-pending' };
+  }
+  const memberStatus = status(value.calendarEnabled, access.members);
+  const codirStatus = status(value.calendarCordir, access.cordir);
+  const trainingStatus = status(trainers.length > 0, access.training);
   return <section className="adm-section pvc-calendar-access-section">
-    <h3>Compte membre et autorisations</h3>
-    <p className="pvc-access-preparation"><LockKeyhole size={17}/><span>Ces réglages préparent les droits du compte membre. La connexion membre doit être activée pour qu’ils soient utilisables.</span></p>
-    <Field label="Identifiant du compte membre" hint="Identifiant unique (UUID) fourni par le service de connexion pour ce membre. Saisir une adresse email ici ne crée pas de compte et ne vérifie pas son identité.">
-      <input autoComplete="off" spellCheck={false} value={value.calendarUserId} maxLength={80} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" onChange={event => { const id = event.target.value.trim(); onChange({ ...value, calendarUserId: id, calendarEnabled: id ? value.calendarEnabled : false }); }}/>
-    </Field>
-    {value.calendarUserId && !linkedAccount && <p className="pvc-field-warning">Renseignez l’identifiant UUID du compte, sans adresse email.</p>}
-    <label className="pvc-check pvc-check-box"><input type="checkbox" checked={value.calendarEnabled} disabled={!linkedAccount && !value.calendarEnabled} onChange={event => onChange({ ...value, calendarEnabled: event.target.checked })}/><span>Activer l’espace membre, les sorties et les inscriptions</span></label>
-    {!linkedAccount && <p className="adm-form-note">Associez d’abord le compte membre vérifié pour activer ses droits.</p>}
-    <label className="pvc-check pvc-check-box"><input type="checkbox" checked={value.calendarCordir} onChange={event => onChange({ ...value, calendarCordir: event.target.checked })}/><span>Autoriser l’agenda CODIR</span></label>
-    <div className="pvc-calendar-rights" aria-label="Droits préparés pour le membre">
-      <div><strong>Membre du club</strong><span className={'pvc-right-status' + (access.members ? ' pvc-right-enabled' : '')}>{access.members ? 'Droit préparé' : 'Non activé'}</span><p>Sorties du club, agenda Membres, inscriptions et consultation de son propre suivi.</p></div>
-      <div><strong>CODIR</strong><span className={'pvc-right-status' + (access.cordir ? ' pvc-right-enabled' : '')}>{access.cordir ? 'Droit préparé' : 'Non autorisé'}</span><p>{value.calendarCordir ? 'Autorisation prévue lorsque le compte est associé, activé et la fiche non archivée.' : 'L’administrateur choisit explicitement les membres autorisés.'}</p></div>
-      <div><strong>Entraînement</strong><span className={'pvc-right-status' + (access.training ? ' pvc-right-enabled' : '')}>{access.training ? 'Droit préparé' : 'Non autorisé'}</span><p>{trainers.length ? 'Diplôme' + (trainers.length > 1 ? 's ouvrant' : ' ouvrant') + ' cet accès : ' + trainers.map(diploma => diploma.name).join(', ') + '.' : 'Aucun diplôme ouvrant cet accès n’est attribué à cette fiche.'}</p></div>
+    <h3>Autorisations du membre</h3>
+    <p className="pvc-access-preparation"><LockKeyhole size={17}/><span>{connectionConfigured ? 'Choisissez les accès autorisés, puis enregistrez la fiche. Ils seront utilisables avec le compte membre associé.' : 'La connexion des adhérents par e-mail n’est pas encore activée. Vous pouvez déjà choisir et enregistrer les autorisations ci-dessous.'}</span></p>
+    <label className={'pvc-check pvc-check-box pvc-permission-choice' + (value.calendarEnabled ? ' pvc-permission-selected' : '')}><input name="calendarEnabled" type="checkbox" checked={value.calendarEnabled} onChange={event => onChange({ ...value, calendarEnabled: event.target.checked })}/><span>Autoriser l’espace membre, les sorties et les inscriptions</span></label>
+    <label className={'pvc-check pvc-check-box pvc-permission-choice' + (value.calendarCordir ? ' pvc-permission-selected' : '')}><input name="calendarCordir" type="checkbox" checked={value.calendarCordir} onChange={event => onChange({ ...value, calendarCordir: event.target.checked })}/><span>Autoriser l’agenda CODIR</span></label>
+    <div className="pvc-calendar-rights" aria-label="Droits préparés pour le membre" aria-live="polite">
+      <div><strong>Membre du club</strong><span className={'pvc-right-status' + memberStatus.className}>{memberStatus.label}</span><p>Sorties du club, agenda Membres, inscriptions et consultation de son propre suivi.</p></div>
+      <div><strong>CODIR</strong><span className={'pvc-right-status' + codirStatus.className}>{codirStatus.label}</span><p>{value.calendarCordir ? 'Choix sélectionné. Ce droit nécessite aussi l’autorisation d’accès à l’espace membre.' : 'Cochez la case CODIR pour préparer cette autorisation.'}</p></div>
+      <div><strong>Entraînement</strong><span className={'pvc-right-status' + trainingStatus.className}>{trainingStatus.label}</span><p>{trainers.length ? 'Diplôme' + (trainers.length > 1 ? 's ouvrant' : ' ouvrant') + ' cet accès : ' + trainers.map(diploma => diploma.name).join(', ') + '.' : 'Aucun diplôme ouvrant cet accès n’est attribué à cette fiche.'}</p></div>
     </div>
+    {!linkedAccount && <p className="adm-form-note">Les choix peuvent être enregistrés sans compte associé. L’accès restera fermé jusqu’à l’association d’un compte membre et l’activation de la connexion par e-mail.</p>}
+    <details className="pvc-member-account-link">
+      <summary>Association du compte de connexion{linkedAccount && <span> · identifiant renseigné</span>}{invalidAccount && <span> · identifiant à corriger</span>}</summary>
+      <Field label="Identifiant technique du compte — facultatif" hint="Laissez ce champ vide pour préparer les autorisations. Pour associer un compte déjà créé, utilisez son identifiant UUID fourni par le service de connexion. Un pseudonyme GitHub ou une adresse e-mail ne convient pas.">
+        <input id={accountInputId} name="calendarUserId" autoComplete="off" spellCheck={false} value={value.calendarUserId} maxLength={80} aria-invalid={invalidAccount || undefined} aria-describedby={invalidAccount ? `${accountInputId}-error` : undefined} placeholder="Laisser vide tant que le compte n’est pas créé" onChange={event => onChange({ ...value, calendarUserId: event.target.value.trim() })}/>
+      </Field>
+      {invalidAccount && <div className="pvc-account-error"><p id={`${accountInputId}-error`} className="pvc-field-warning" role="alert">Cet identifiant n’est pas valide. Retirez-le pour enregistrer vos choix sans associer de compte.</p><button type="button" className="adm-text-link" onClick={() => onChange({ ...value, calendarUserId: '' })}>Retirer cet identifiant et conserver les choix</button></div>}
+      <p className="adm-form-note">Renseigner un identifiant ne crée pas de compte. Retirer l’association ferme l’accès du membre et conserve les autorisations préparées.</p>
+    </details>
     <p className="adm-form-note">L’accès Entraînement découle des diplômes cochés. La fonction associative ne donne aucun droit de connexion. Une fiche archivée ne donne accès à aucun espace membre. Ces autorisations ne donnent jamais accès à l’administration.</p>
   </section>;
 }
@@ -312,6 +331,13 @@ export function PrivateMembersPanel({ season }: { season: string }) {
     event.preventDefault(); if (!editor) return; setLocalError('');
     try {
       if (inlineDiploma && (inlineDiploma.name || inlineDiploma.category || inlineDiploma.description)) throw new Error('Ajoutez le nouveau diplôme à la fiche, ou annulez sa création avant d’enregistrer.');
+      if (editor.value.calendarUserId && !MEMBER_ACCOUNT_UUID.test(editor.value.calendarUserId)) {
+        const accountField = event.currentTarget.querySelector<HTMLInputElement>('input[name="calendarUserId"]');
+        const accountDetails = accountField?.closest('details');
+        if (accountDetails) accountDetails.open = true;
+        accountField?.focus();
+        throw new Error('Dans « Association du compte de connexion », retirez l’identifiant invalide pour enregistrer les autorisations sans compte associé. Un pseudonyme GitHub ou une adresse e-mail ne convient pas à ce champ.');
+      }
       const value = validatePrivateMember({ ...editor.value, groups: editor.groupsText.split(',').map(value => value.trim()).filter(Boolean), training: editor.trainingText.split('\n').map(value => value.trim()).filter(Boolean) });
       const newDiplomas = editor.newDiplomas.filter(diploma => value.diplomaIds.includes(diploma.id));
       if (await context.run(client => client.saveMember(value, editor.base, newDiplomas), 'Fiche adhérent enregistrée dans l’espace privé.')) { setEditor(null); setInlineDiploma(null); setInlineNotice(''); }
