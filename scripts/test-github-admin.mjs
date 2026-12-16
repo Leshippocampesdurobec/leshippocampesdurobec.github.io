@@ -19,7 +19,7 @@ const pdf = (await readFile(new URL('../public/media/archive/1eddff43697a4fd88c8
 const headers = { 'Content-Type': 'application/json' };
 function result(value, status = 200, otherHeaders = {}) { return new Response(JSON.stringify(value), { status, headers: { ...headers, ...otherHeaders } }); }
 
-function backend({ changedNews = false, unrelatedUpdate = false, racingUpdate = false, errorStatus = 0, permissions = { push: true }, login = 'Durstyone', credential = token, withDocument = false } = {}) {
+function backend({ changedNews = false, unrelatedUpdate = false, racingUpdate = false, errorStatus = 0, permissions = { push: true }, login = 'Leshippocampesdurobec', credential = token, withDocument = false } = {}) {
   const calls = [];
   let reads = 0;
   let current = false;
@@ -48,7 +48,7 @@ function backend({ changedNews = false, unrelatedUpdate = false, racingUpdate = 
     calls.push({ method, path, body });
     if (errorStatus) return result({ message: token + ' should never appear in a public error' }, errorStatus);
     if (path === '/user') return result({ login, avatar_url: 'https://avatars.githubusercontent.com/u/1' });
-    if (path === '/repos/Durstyone/Hippocampes') return result({ full_name: 'Durstyone/Hippocampes', ...(permissions === null ? {} : { permissions }) });
+    if (path === '/repos/Leshippocampesdurobec/leshippocampesdurobec.github.io') return result({ full_name: 'Leshippocampesdurobec/leshippocampesdurobec.github.io', ...(permissions === null ? {} : { permissions }) });
     if (path.endsWith('/git/ref/heads/main')) { reads++; current = reads > 1; return result({ object: { sha: sha(current && unrelatedUpdate ? 21 : 1) } }); }
     if (method === 'GET' && /\/git\/commits\//.test(path)) return result({ tree: { sha: sha(current && unrelatedUpdate ? 22 : 2) } });
     if (method === 'GET' && /\/git\/trees\//.test(path)) return result({ truncated: false, tree: entries.map(item => item.path === newsPath && current && changedNews ? { ...item, sha: sha(44) } : item) });
@@ -79,7 +79,7 @@ assert.throws(() => validateAdminPhoto({ title: 'Photo', image: '/images/publica
   const api = backend({ unrelatedUpdate: true });
   const client = new GitHubAdminClient(token, api.fetcher);
   const account = await client.connect();
-  assert.equal(account.login, 'Durstyone');
+  assert.equal(account.login, 'Leshippocampesdurobec');
   const snapshot = await client.load();
   // The unauthenticated build snapshot deliberately omits head/tree SHAs.
   // Exact file SHAs suffice; the commit must use the fresh live head/tree.
@@ -91,7 +91,7 @@ assert.throws(() => validateAdminPhoto({ title: 'Photo', image: '/images/publica
     { path: newsPath, content: JSON.stringify({ ...fixture, image: imagePath.slice(6), body: 'Récit modifié — apnée.' }) },
   ], 'Mettre à jour le récit', snapshot);
   assert.equal(saved.sha, sha(10));
-  assert.equal(saved.url, `https://github.com/Durstyone/Hippocampes/commit/${sha(10)}`);
+  assert.equal(saved.url, `https://github.com/Leshippocampesdurobec/leshippocampesdurobec.github.io/commit/${sha(10)}`);
   const tree = api.writes().find(call => call.path.endsWith('/git/trees')).body;
   assert.equal(tree.base_tree, sha(22), 'Unrelated updates must be retained.');
   assert.equal(tree.tree.length, 2);
@@ -149,7 +149,7 @@ assert.throws(() => validateAdminPhoto({ title: 'Photo', image: '/images/publica
 
 {
   const api = backend({ permissions: null });
-  assert.equal((await new GitHubAdminClient(token, api.fetcher).connect()).login, 'Durstyone', 'The verified owner must not be rejected when GitHub omits the optional permissions field.');
+  assert.equal((await new GitHubAdminClient(token, api.fetcher).connect()).login, 'Leshippocampesdurobec', 'The verified owner must not be rejected when GitHub omits the optional permissions field.');
   const forbidden = backend({ permissions: { push: false } });
   await assert.rejects(() => new GitHubAdminClient(token, forbidden.fetcher).connect(), error => error.code === 'permission');
   const unknownAccount = backend({ permissions: null, login: 'DifferentAccount' });
@@ -236,7 +236,7 @@ assert.throws(() => validateAdminPhoto({ title: 'Photo', image: '/images/publica
   assert.equal((await client.connect()).login, 'ClubEditor', 'A collaborator with verified push permission can use a classic token.');
   const snapshot = await client.load();
   await client.commit([{ path: documentPath, content: JSON.stringify({ ...documentFixture, description: 'Description modifiée par le responsable.' }) }], 'Modifier le document du club', snapshot);
-  assert.ok(api.calls.every(call => call.path === '/user' || call.path === '/repos/Durstyone/Hippocampes' || call.path.startsWith('/repos/Durstyone/Hippocampes/')), 'A classic token must not change the destination repository.');
+  assert.ok(api.calls.every(call => call.path === '/user' || call.path === '/repos/Leshippocampesdurobec/leshippocampesdurobec.github.io' || call.path.startsWith('/repos/Leshippocampesdurobec/leshippocampesdurobec.github.io/')), 'A classic token must not change the destination repository.');
   client.destroy();
   for (const permissions of [null, { push: false }, { push: 'true' }]) {
     const denied = backend({ credential: classicToken, login: 'ClubEditor', permissions });

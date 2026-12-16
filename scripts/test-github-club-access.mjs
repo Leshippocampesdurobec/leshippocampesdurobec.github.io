@@ -3,7 +3,7 @@ import { GitHubClubAccessClient, ClubAccessError, CLUB_ACCESS_REPOSITORIES, vali
 
 // Entirely in-memory API. These tests never send invitations or contact GitHub.
 const token = 'github_pat_' + 'testonly'.repeat(8);
-const owner = { id: 1, login: 'Durstyone', type: 'User', name: 'Owner fixture' };
+const owner = { id: 1, login: 'Leshippocampesdurobec', type: 'User', name: 'Owner fixture' };
 const invitee = { id: 2, login: 'ClubTestAccount', type: 'User', name: 'Fictional test account' };
 const result = (data, status = 200) => new Response(status === 204 ? null : JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 function backend(options = {}) {
@@ -17,12 +17,12 @@ function backend(options = {}) {
     assert.equal(request.cache, 'no-store'); assert.equal(request.credentials, 'omit');
     assert.equal(request.referrerPolicy, 'no-referrer'); assert.equal(request.redirect, 'error');
     const path = new URL(url).pathname, method = request.method, body = request.body ? JSON.parse(request.body) : undefined;
-    if (method === 'PUT' || method === 'DELETE') assert.match(calls.at(-1)?.path || '', /^\/repos\/Durstyone\/Hippocampes(?:-prive)?$/, 'Every permission mutation must immediately follow a repository check.');
+    if (method === 'PUT' || method === 'DELETE') assert.match(calls.at(-1)?.path || '', /^\/repos\/Leshippocampesdurobec\/(?:leshippocampesdurobec\.github\.io|Hippocampes-prive)$/, 'Every permission mutation must immediately follow a repository check.');
     calls.push({ path, method, body, query: new URL(url).search });
     if (options.errorStatus) return result({ message: `Never expose ${token}` }, options.errorStatus);
     if (path === '/user') return result({ ...owner, ...(options.ownerLogin ? { login: options.ownerLogin } : {}) });
     if (path.startsWith('/users/')) return result({ ...invitee, ...(options.changedIdentity ? { id: 999 } : {}), ...(options.organization ? { type: 'Organization' } : {}) });
-    const scope = path.startsWith('/repos/Durstyone/Hippocampes-prive') ? 'private' : 'site';
+    const scope = path.startsWith('/repos/Leshippocampesdurobec/Hippocampes-prive') ? 'private' : 'site';
     const repoPath = `/repos/${CLUB_ACCESS_REPOSITORIES[scope]}`;
     assert.ok(path === repoPath || path.startsWith(repoPath + '/'), 'Only the two club repositories may be requested.');
     if (path === repoPath) return result({ full_name: CLUB_ACCESS_REPOSITORIES[scope], owner, private: scope === 'private' ? privateRepo : false, visibility: scope === 'private' && privateRepo ? 'private' : 'public', has_pages: false, permissions: { admin: true } });
@@ -42,7 +42,7 @@ function backend(options = {}) {
   return { calls, collaborators, invitations, fetcher, writes: () => calls.filter(call => ['PUT', 'DELETE', 'POST', 'PATCH'].includes(call.method)), setPrivate: value => { privateRepo = value; } };
 }
 assert.equal(validateGitHubLogin(' @ClubTestAccount '), 'ClubTestAccount');
-for (const input of ['someone@example.invalid', '../Durstyone', 'https://github.com/user', 'a--b', '']) assert.throws(() => validateGitHubLogin(input));
+for (const input of ['someone@example.invalid', '../Leshippocampesdurobec', 'https://github.com/user', 'a--b', '']) assert.throws(() => validateGitHubLogin(input));
 assert.throws(() => new GitHubClubAccessClient('ghp_' + 'c'.repeat(36)), /accès fin/);
 {
   const api = backend({ ownerLogin: 'NotTheOwner' });
@@ -57,7 +57,7 @@ assert.throws(() => new GitHubClubAccessClient('ghp_' + 'c'.repeat(36)), /accès
 {
   const api = backend();
   const client = new GitHubClubAccessClient(token, api.fetcher);
-  assert.equal((await client.connect()).login, 'Durstyone');
+  assert.equal((await client.connect()).login, 'Leshippocampesdurobec');
   const snapshot = await client.load();
   assert.equal(snapshot.site.collaborators[0].owner, true);
   const checked = await client.lookupUser(invitee.login);

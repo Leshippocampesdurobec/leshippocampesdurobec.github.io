@@ -57,7 +57,7 @@ const forbidden = /(?:^|\/)(?:\.git|\.env[^/]*|\.openai|\.wrangler|club\.sqlite[
 const mediaPattern = /\.(?:avif|gif|jpe?g|png|webp|bmp|tiff?|heic|heif|mp4|webm|mov|m4v|mkv|avi|ogv)$/i;
 for (const path of paths) {
   assert.ok(!forbidden.test(path), `Fichier privé ou de développement dans la publication : ${path}`);
-  assert.ok(!/^(?:club|data|private|members)\/|(?:^|\/)(?:members|club-records|club-documents|private-members|private-documents)\.json$/i.test(path), `Donnée de gestion privée dans la publication : ${path}`);
+  assert.ok(!/^(?:club|data|private|members)\/|(?:^|\/)(?:members|diplomas|club-records|club-documents|private-members|private-documents|membres-import-prive[^/]*)\.json$|(?:^|\/)membres_[^/]*\.xlsx$/i.test(path), `Donnée de gestion privée dans la publication : ${path}`);
   if (!preview && mediaPattern.test(path)) assert.ok(localMedia.has('/' + path), `Média local non autorisé dans la publication : ${path}`);
   if (/\.pdf$/i.test(path)) assert.ok(publicPdfs.has('/' + path), `PDF public non autorisé : ${path}`);
 }
