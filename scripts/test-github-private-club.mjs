@@ -453,6 +453,33 @@ assert.deepEqual(getMemberCalendarAccess({ ...calendarMember, diplomaIds: [diplo
   assert.equal(snapshot.diplomas[0].grantsTrainingAccess, false);
 }
 {
+  const api = backend(), client = new GitHubPrivateClubClient(token, api.fetcher);
+  let snapshot = await client.load();
+  await client.saveMember({ ...snapshot.members[0], calendarUserId: '', calendarEnabled: true, calendarCordir: true }, snapshot);
+  snapshot = await client.load();
+  assert.equal(snapshot.members[0].calendarUserId, '');
+  assert.equal(snapshot.members[0].calendarEnabled, true); assert.equal(snapshot.members[0].calendarCordir, true);
+  assert.deepEqual(getMemberCalendarAccess(snapshot.members[0], snapshot.diplomas), deniedCalendar, 'Saved prepared rights grant no effective access without an account UUID.');
+
+  await client.saveMember({ ...snapshot.members[0], calendarUserId }, snapshot);
+  snapshot = await client.load();
+  assert.equal(snapshot.members[0].calendarUserId, calendarUserId);
+  assert.deepEqual(getMemberCalendarAccess(snapshot.members[0], snapshot.diplomas), { members: true, cordir: true, training: false }, 'Binding a valid account activates prepared member/CODIR rights without inventing training access.');
+
+  await client.saveMember({ ...snapshot.members[0], calendarUserId: '' }, snapshot);
+  snapshot = await client.load();
+  assert.equal(snapshot.members[0].calendarUserId, '');
+  assert.equal(snapshot.members[0].calendarEnabled, true); assert.equal(snapshot.members[0].calendarCordir, true);
+  assert.deepEqual(getMemberCalendarAccess(snapshot.members[0], snapshot.diplomas), deniedCalendar, 'Removing the account UUID revokes effective access while retaining the prepared checkboxes.');
+
+  for (const invalidAccount of ['dursty', 'not-an-account-uuid@example.invalid']) {
+    const calls = api.calls.length, writes = api.writes().length;
+    await assert.rejects(() => client.saveMember({ ...snapshot.members[0], calendarUserId: invalidAccount }, snapshot), error => error instanceof PrivateClubError && error.code === 'validation');
+    assert.equal(api.calls.length, calls, 'An invalid username or email must fail validation before any network request.');
+    assert.equal(api.writes().length, writes, 'Invalid account identifiers cannot write prepared rights or member data.');
+  }
+}
+{
   const sameIdentity = { ...member, id: memberIdB, calendarUserId };
   const duplicated = backend({ members: [{ ...member, calendarUserId }, sameIdentity] });
   await assert.rejects(() => new GitHubPrivateClubClient(token, duplicated.fetcher).load(), /déjà lié/);
