@@ -20,7 +20,7 @@ un contrôle de code réussi ne signifie pas, à lui seul, que le site est en li
 
 ## Publication provisoire sans Cloudinary
 
-Les **123 fichiers d’images récupérés**, soit **8 534 026 octets (environ 8,53 Mo)**,
+Les **128 fichiers d’images conservés**, soit **9 314 338 octets (environ 9,31 Mo)**,
 sont conservés dans `public/` et déclarés dans `github-pages/local-media.json`.
 GitHub Pages sert provisoirement ces images, y compris le fond du site, les albums
 et les **7 fichiers des actualités et articles illustrés déjà repris**.
@@ -44,7 +44,7 @@ du dépôt. Les vidéos éventuelles restent hébergées séparément.
 - Les 140 contenus d’archives déjà repris : 121 articles, 14 pages et 5 albums.
 - Les archives dans `public/content/`.
 - Les actualités de l’éditeur dans `github-pages/content/news/`.
-- Les photos des nouveaux albums dans `github-pages/content/photos/`.
+- Les photos et vidéos externes des nouveaux albums dans `github-pages/content/photos/`.
 - La présentation, les coordonnées et l’agenda dans `github-pages/content/site-settings.json`.
 - Les anciens fichiers `public-club.json` et `public-media.json` restent compatibles.
 - Les documents publics PDF et le calendrier ICS dans `public/media/archive/`.
@@ -63,6 +63,28 @@ La page [Documents](https://leshippocampesdurobec.github.io/documents/) donne di
 La connexion de l’éditeur utilise un jeton en mémoire dans l’onglet. Le propriétaire peut utiliser un jeton à accès fin limité aux deux dépôts ; les collaborateurs d’un dépôt personnel utilisent un jeton classique dont la portée est plus large. Les permissions et les limites sont détaillées dans le [guide d’administration](docs/ADMINISTRATION.md). Pages CMS reste configuré pour les collections de `.pages.yml` ; son autorisation sur le dépôt renommé n’a pas été recontrôlée.
 
 Les liens **Voir le site** et **Retour au site** ouvrent toujours le site public GitHub Pages. Le site et les données du club restent indépendants de tout projet professionnel.
+
+## Photos et vidéos
+
+La page [Photos & vidéos](https://leshippocampesdurobec.github.io/photos-videos/)
+est gérée par **Photos et albums** dans l’administration : albums, titres,
+légendes, ordre, photos et liens vidéo. Les vidéos restent chez leur hébergeur
+(YouTube, Vimeo, MP4/WebM externe ou lien HTTPS). Aucun fichier vidéo n’est
+ajouté à GitHub Pages et les lecteurs ne se chargent qu’après un clic.
+Les cinq albums historiques restent accessibles depuis une section Archives ;
+leurs anciennes pages ne deviennent pas des fiches de la nouvelle photothèque.
+
+## Agendas et accès membres
+
+L’agenda comporte les vues **Public**, **Cordir** et **Entraînement**. Les deux
+vues privées sont préparées mais verrouillées tant que le service de connexion
+par e-mail du club n’est pas activé. Les droits Cordir sont explicites ; ceux des
+entraîneurs dépendent des diplômes affectés. Ils ne donnent pas accès à
+l’administration. Le [guide des agendas privés](docs/AGENDAS-PRIVES.md) décrit
+l’état réel, la configuration et les vérifications à faire avant activation.
+
+L’administration affiche uniquement son écran de connexion avant vérification
+d’un administrateur GitHub autorisé. Le compte propriétaire conserve ses droits.
 
 ## Construction locale
 

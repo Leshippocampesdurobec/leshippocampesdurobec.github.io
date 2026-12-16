@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, CalendarRange, Check, ChevronLeft, ChevronRight, Clock3, Download, ExternalLink, List, Mail, MapPin, Search, SlidersHorizontal, Waves, X } from 'lucide-react';
+import { CalendarDays, CalendarRange, Check, ChevronLeft, ChevronRight, Clock3, Download, ExternalLink, List, LoaderCircle, Mail, MapPin, Search, SlidersHorizontal, Waves, X } from 'lucide-react';
 import { buildEventCalendar, buildEventsCalendar, type PublicEvent, type PublicSiteSettings } from '../../lib/public-site-content';
+import type { CalendarScope, PrivateCalendarScope } from '../../lib/calendar-access';
 
 type Category = PublicEvent['calendarCategory'];
 type CalendarView = 'month' | 'agenda';
@@ -70,6 +71,9 @@ function compareEvents(left: PublicEvent, right: PublicEvent) {
 function downloadCalendar(events: PublicEvent[], filename: string, individual = false) {
   if (!events.length) return;
   const content = individual ? buildEventCalendar(events[0]) : buildEventsCalendar(events);
+  downloadCalendarContent(content, filename);
+}
+function downloadCalendarContent(content: string, filename: string) {
   const url = URL.createObjectURL(new Blob([content], { type: 'text/calendar;charset=utf-8' }));
   const link = document.createElement('a');
   link.href = url;
@@ -97,7 +101,14 @@ function EventRow({ event, open }: { event: PublicEvent; open: (event: PublicEve
   </button>;
 }
 
-export default function ClubCalendar({ settings }: { settings: PublicSiteSettings }) {
+export default function ClubCalendar({ settings, scope = 'public', onPrivateExport, exportDisabled = false }: {
+  settings: PublicSiteSettings;
+  scope?: CalendarScope;
+  onPrivateExport?: (scope: PrivateCalendarScope, selection: { from?: string; to?: string; eventId?: string }) => Promise<string>;
+  exportDisabled?: boolean;
+}) {
+  const scopeLabel = { public: 'Public', cordir: 'Cordir', training: 'Entraînement' }[scope];
+  const filenamePrefix = scope === 'public' ? 'hippocampes' : `hippocampes-${scope}`;
   const [today, setToday] = useState(todayInParis);
   const datedEvents = useMemo(() => settings.events.filter(event => event.date).sort(compareEvents), [settings.events]);
   const firstEventDate = datedEvents[0]?.date;
@@ -122,6 +133,11 @@ export default function ClubCalendar({ settings }: { settings: PublicSiteSetting
   const [query, setQuery] = useState('');
   const [selection, setSelection] = useState<Selection | null>(null);
   const [exportNotice, setExportNotice] = useState('');
+  const [exporting, setExporting] = useState(false);
+  const [exportFailed, setExportFailed] = useState(false);
+  const exportLock = useRef(false);
+  const exportGeneration = useRef(0);
+  const mounted = useRef(true);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
@@ -167,6 +183,23 @@ export default function ClubCalendar({ settings }: { settings: PublicSiteSetting
   }, []);
 
   useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; exportGeneration.current++; exportLock.current = false; };
+  }, [scope]);
+
+  useEffect(() => {
+    setSelection(current => {
+      if (!current) return null;
+      if (current.kind === 'event') {
+        const event = settings.events.find(item => item.id === current.event.id);
+        return event ? { kind: 'event', event } : null;
+      }
+      const events = settings.events.filter(event => event.date && includesDate(event, current.date));
+      return events.length ? { ...current, events } : null;
+    });
+  }, [settings.events]);
+
+  useEffect(() => {
     if (!dialogOpen) return;
     const dialog = dialogRef.current;
     if (!dialog) return;
@@ -194,15 +227,33 @@ export default function ClubCalendar({ settings }: { settings: PublicSiteSetting
     setActiveCategories(current => current.includes(category) ? current.filter(item => item !== category) : [...current, category]);
   }
   function resetFilters() { setActiveCategories(ALL_CATEGORIES); setQuery(''); }
-  function exportEvents(events: PublicEvent[], filename: string, label: string, individual = false) {
-    downloadCalendar(events, filename, individual);
-    setExportNotice(`Le fichier ${label} est prêt. Importez-le dans votre agenda.`);
+  async function exportEvents(events: PublicEvent[], filename: string, label: string, individual = false, range: { from?: string; to?: string; eventId?: string } = {}) {
+    if (!events.length || exportLock.current || exportDisabled) return;
+    exportLock.current = true;
+    const epoch = ++exportGeneration.current;
+    setExporting(true); setExportFailed(false); setExportNotice('');
+    try {
+      if (scope === 'public') downloadCalendar(events, filename, individual);
+      else {
+        if (!onPrivateExport) throw new Error('L’export de cet agenda privé est indisponible.');
+        const content = await onPrivateExport(scope, range);
+        if (!mounted.current || epoch !== exportGeneration.current) return;
+        downloadCalendarContent(content, filename);
+      }
+      if (mounted.current && epoch === exportGeneration.current) setExportNotice(`Le fichier ${label} est prêt. Importez-le dans votre agenda.`);
+    } catch (failure) {
+      if (mounted.current && epoch === exportGeneration.current) {
+        setExportFailed(true); setExportNotice(failure instanceof Error ? failure.message : 'Le fichier n’a pas pu être préparé. Réessayez.');
+      }
+    } finally {
+      if (mounted.current && epoch === exportGeneration.current) { exportLock.current = false; setExporting(false); }
+    }
   }
 
-  return <section className="club-calendar" aria-label={`Calendrier du club, saison ${settings.season.name}`}>
+  return <section className="club-calendar" aria-label={`Agenda ${scopeLabel}, saison ${settings.season.name}`}>
     <div className="calendar-workspace">
       <aside className="calendar-sidebar" aria-label="Filtres et informations du calendrier">
-        <div className="calendar-sidebar-heading"><CalendarDays size={20} /><span>Au fil de la saison<small>{settings.season.name}</small></span></div>
+        <div className="calendar-sidebar-heading"><CalendarDays size={20} /><span>Agenda {scopeLabel}<small>{settings.season.name}</small></span></div>
         <label className="calendar-month-select-label" htmlFor="calendar-month-select">Aller au mois de</label>
         <select id="calendar-month-select" className="calendar-month-select" value={month} onChange={event => setMonth(event.target.value)}>{monthOptions.map(value => <option value={value} key={value}>{MONTH_FORMAT.format(asDate(monthStart(value)))}</option>)}</select>
 
@@ -219,13 +270,13 @@ export default function ClubCalendar({ settings }: { settings: PublicSiteSetting
 
         {regularSessions.length > 0 && <section className="calendar-regular" aria-labelledby="regular-title">
           <span className="calendar-regular-icon"><Waves size={21} /></span>
-          <h2 id="regular-title">Le rendez-vous<br />de la piscine</h2>
+          <h2 id="regular-title">{scope === 'public' ? <>Le rendez-vous<br />de la piscine</> : scope === 'training' ? 'Les créneaux d’entraînement' : 'Les rendez-vous réguliers'}</h2>
           <p className="calendar-regular-location">{settings.contact.venueShort}</p>
           <div className="calendar-regular-list">{regularSessions.map(event => <button key={event.id} onClick={click => openEvent(event, click.currentTarget)}><span>{regularDay(event)}</span><small>{eventTime(event)}</small><ChevronRight size={15} aria-hidden="true" /></button>)}</div>
           <p className="calendar-regular-note">Créneaux habituels. La tenue des séances dépend des encadrants et des périodes de fermeture : contactez le club avant de venir.</p>
         </section>}
 
-        <button className="calendar-season-export" onClick={() => exportEvents(seasonEvents, `hippocampes-saison-${settings.season.name}.ics`, 'de la saison')} disabled={!seasonEvents.length}><Download size={16} /><span>Exporter la saison<small>Toutes les dates · fichier .ics</small></span></button>
+        <button className="calendar-season-export" onClick={() => void exportEvents(seasonEvents, `${filenamePrefix}-saison-${settings.season.name}.ics`, 'de la saison', false, { from: seasonStartDate, to: seasonEndDate })} disabled={!seasonEvents.length || exporting || exportDisabled}>{exporting ? <LoaderCircle size={16} className="agenda-loading-icon"/> : <Download size={16} />}<span>Exporter la saison<small>{scope === 'public' ? 'Toutes les dates' : scopeLabel} · fichier .ics</small></span></button>
       </aside>
 
       <div className="calendar-main-panel">
@@ -236,7 +287,7 @@ export default function ClubCalendar({ settings }: { settings: PublicSiteSetting
 
         <div className="calendar-tools-row">
           <label className="calendar-search"><Search size={16} /><span className="calendar-sr-only">Rechercher dans les rendez-vous du mois</span><input type="search" placeholder="Rechercher un rendez-vous…" value={query} onChange={event => setQuery(event.target.value)} />{query && <button aria-label="Effacer la recherche" onClick={() => setQuery('')}><X size={14} /></button>}</label>
-          <button className="calendar-month-export" title="Exporter tous les rendez-vous du mois, y compris les catégories masquées" disabled={!monthEvents.length} onClick={() => exportEvents(monthEvents, `hippocampes-${month}.ics`, `de ${monthTitle}`)}><Download size={15} /><span>Exporter ce mois <small>(.ics)</small></span></button>
+          <button className="calendar-month-export" title="Exporter tous les rendez-vous du mois dans cet agenda, y compris les catégories masquées" disabled={!monthEvents.length || exporting || exportDisabled} onClick={() => void exportEvents(monthEvents, `${filenamePrefix}-${month}.ics`, `de ${monthTitle}`, false, { from: monthStart(month), to: monthEnd(month) })}>{exporting ? <LoaderCircle size={15} className="agenda-loading-icon"/> : <Download size={15} />}<span>Exporter ce mois <small>(.ics)</small></span></button>
         </div>
 
         <div className="calendar-results-bar"><p aria-live="polite"><strong>{visibleEvents.length}</strong> rendez-vous {filtersActive ? `affiché${visibleEvents.length > 1 ? 's' : ''}` : 'dans le mois'}</p><span><span className="calendar-tentative-dot" /> Pointillés : date à confirmer</span></div>
@@ -256,13 +307,13 @@ export default function ClubCalendar({ settings }: { settings: PublicSiteSetting
           {agendaGroups.length ? agendaGroups.map(([day, events]) => <section className={`calendar-agenda-day${day === today ? ' calendar-agenda-day-today' : ''}`} key={day} aria-label={FULL_DATE_FORMAT.format(asDate(day))}>
             <div className="calendar-agenda-date"><span>{DAY_FORMAT.format(asDate(day))}</span><strong>{Number(day.slice(8))}</strong><small>{SHORT_MONTH_FORMAT.format(asDate(day))}</small>{day === today && <span className="calendar-agenda-today">Aujourd’hui</span>}</div>
             <div className="calendar-agenda-events">{events.map(event => <EventRow event={event} open={openEvent} key={event.id} />)}</div>
-          </section>) : <div className="calendar-list-empty"><CalendarRange size={35} /><h3>{filtersActive ? 'Aucun rendez-vous trouvé' : 'Un mois encore libre'}</h3><p>{filtersActive ? 'Essayez une autre recherche ou affichez toutes les catégories.' : 'Aucune date n’est inscrite au programme pour ce mois. Les créneaux habituels de piscine figurent dans l’encart dédié.'}</p>{filtersActive ? <button className="calendar-outline-button" onClick={resetFilters}>Réinitialiser les filtres</button> : <button className="calendar-outline-button" onClick={() => setMonth(seasonStart)}>Revenir au début de la saison</button>}</div>}
+          </section>) : <div className="calendar-list-empty"><CalendarRange size={35} /><h3>{filtersActive ? 'Aucun rendez-vous trouvé' : 'Un mois encore libre'}</h3><p>{filtersActive ? 'Essayez une autre recherche ou affichez toutes les catégories.' : scope === 'public' ? 'Aucune date n’est inscrite au programme pour ce mois. Les créneaux habituels de piscine figurent dans l’encart dédié.' : `Aucun rendez-vous n’est inscrit dans l’agenda ${scopeLabel} pour ce mois.`}</p>{filtersActive ? <button className="calendar-outline-button" onClick={resetFilters}>Réinitialiser les filtres</button> : <button className="calendar-outline-button" onClick={() => setMonth(seasonStart)}>Revenir au début de la saison</button>}</div>}
         </div>}
 
         <div className="calendar-bottom-note"><span className="calendar-note-dot" aria-hidden="true" /><p>{settings.season.agendaNote || 'Le programme peut évoluer. Contactez le club pour confirmer votre participation.'}</p></div>
       </div>
     </div>
-    <p className="calendar-export-notice" role="status">{exportNotice}</p>
+    <p className={`calendar-export-notice${exportFailed ? ' calendar-export-error' : ''}`} role={exportFailed ? 'alert' : 'status'}>{exportNotice}</p>
 
     <dialog className="club-calendar-dialog" ref={dialogRef} aria-labelledby="calendar-dialog-title" onCancel={event => { event.preventDefault(); setSelection(null); }} onClick={event => { if (event.target === event.currentTarget) setSelection(null); }}>
       <div className={`calendar-dialog-content${selection?.kind === 'event' ? ` calendar-category-${selection.event.calendarCategory}` : ''}`}>
@@ -278,7 +329,7 @@ export default function ClubCalendar({ settings }: { settings: PublicSiteSetting
           <p className="calendar-dialog-description">{selection.event.description}</p>
           {selection.event.status === 'tentative' && <p className="calendar-dialog-warning">Cette date reste à confirmer par le club. Vérifiez le programme avant de prévoir votre déplacement.</p>}
           {!selection.event.date && <p className="calendar-dialog-warning">Ce créneau indique les horaires habituels. Il ne confirme pas une séance à une date précise : la présence des encadrants et les fermetures peuvent modifier le programme.</p>}
-          <div className="calendar-dialog-actions">{selection.event.date && <button className="calendar-primary-button" onClick={() => exportEvents([selection.event], `hippocampes-${selection.event.id}.ics`, 'du rendez-vous', true)}><Download size={16} /> Ajouter à mon agenda (.ics)</button>}<a className="calendar-outline-button" href={`mailto:${settings.contact.email}?subject=${encodeURIComponent(selection.event.contactSubject || selection.event.title)}`}><Mail size={16} /> Contacter le club</a></div>
+          <div className="calendar-dialog-actions">{selection.event.date && <button className="calendar-primary-button" disabled={exporting || exportDisabled} onClick={() => void exportEvents([selection.event], `${filenamePrefix}-${selection.event.id}.ics`, 'du rendez-vous', true, { eventId: selection.event.id })}>{exporting ? <LoaderCircle size={16} className="agenda-loading-icon"/> : <Download size={16} />} Ajouter à mon agenda (.ics)</button>}<a className="calendar-outline-button" href={`mailto:${settings.contact.email}?subject=${encodeURIComponent(selection.event.contactSubject || selection.event.title)}`}><Mail size={16} /> Contacter le club</a></div>
           {selection.event.date && <p className="calendar-ics-hint">Fichier à importer dans Google Agenda, Apple Calendrier ou Outlook. Les mises à jour du programme ne sont pas synchronisées automatiquement.</p>}
           {selection.event.sourceUrl && <a className="calendar-source-link" href={selection.event.sourceUrl} target="_blank" rel="noopener noreferrer">Consulter la publication du club <ExternalLink size={13} /><span className="calendar-sr-only"> (nouvel onglet)</span></a>}
         </> : selection?.kind === 'day' ? <>

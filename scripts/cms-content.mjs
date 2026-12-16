@@ -1,6 +1,7 @@
 import { lstat, readFile, readdir } from 'node:fs/promises';
 import { dirname, extname, relative, resolve, sep } from 'node:path';
 import { MAX_PUBLIC_PDF_BYTES, validatePublicDocument, validatePublicPdf } from '../lib/public-documents.mjs';
+import { parsePublicVideoUrl } from '../lib/public-video.mjs';
 
 export const CMS_IMAGE_DIRECTORY = '/images/publications/';
 export const CMS_MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -170,7 +171,13 @@ export async function readCmsCollection(projectRoot, name) {
     catch { throw new Error(`Publication JSON invalide : ${name}/${entry.name}`); }
     if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error(`La publication doit être un objet : ${name}/${entry.name}`);
     if (item.published === false) throw new Error(`Les brouillons privés ne doivent pas être enregistrés dans ce dépôt public : ${name}/${entry.name}`);
-    result.push({ ...(name === 'documents' ? validatePublicDocument(item) : item), id });
+    if (name === 'photos') {
+      const kind = item.kind ?? 'photo';
+      if (kind !== 'photo' && kind !== 'video') throw new Error(`Le média ${id} doit être une photo ou une vidéo.`);
+      if (kind === 'photo' && item.videoUrl !== undefined && item.videoUrl !== null && item.videoUrl !== '') throw new Error(`Une photo ne doit pas contenir de lien vidéo : ${id}`);
+      const videoUrl = kind === 'video' ? parsePublicVideoUrl(item.videoUrl).url : '';
+      result.push({ ...item, image: item.image ?? '', kind, videoUrl, id });
+    } else result.push({ ...(name === 'documents' ? validatePublicDocument(item) : item), id });
   }
   return result;
 }

@@ -36,7 +36,11 @@ export interface PublicSiteSettings {
   featuredNews: { title: string; date: string; category: string; image: string; alt: string; summary: string; url: string }[];
   faq: { question: string; answer: string }[];
 }
+export function validateCalendarEventFields(raw: unknown, season?: { startDate: string; endDate: string }, index?: number): PublicEvent;
 export function validateSiteSettings(raw: unknown): PublicSiteSettings;
 export function buildEventCalendar(event: PublicEvent, now?: Date): string;
 /** Filters undated habitual slots; exports only the dated entries supplied. */
 export function buildEventsCalendar(events: PublicEvent[], now?: Date): string;
+
+/** Server-side export after audience authorization. */
+export function buildPrivateEventsCalendar(events: (PublicEvent & { audience: 'cordir' | 'training' })[], now?: Date): string;

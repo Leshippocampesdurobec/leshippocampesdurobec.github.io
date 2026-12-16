@@ -7,6 +7,8 @@ import { basename, dirname, extname, relative, resolve, sep } from 'node:path';
 import { domainToASCII, fileURLToPath } from 'node:url';
 import { assertPublicDocumentTargets, inspectCmsDocuments, inspectCmsImages, inspectLocalRaster, readCmsCollection } from './cms-content.mjs';
 import { validateSiteSettings } from '../lib/public-site-settings.mjs';
+import { parsePublicVideoUrl } from '../lib/public-video.mjs';
+import { validateMemberCalendarConfig } from '../lib/member-calendar-config.mjs';
 
 const project = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const publicDir = resolve(project, 'public');
@@ -98,12 +100,14 @@ for (const protectedName of ['.env', 'data', 'club.sqlite']) {
 }
 
 const config = object(await readJson(resolve(project, 'github-pages/site.config.json')), 'site.config.json');
+const memberCalendarConfig = validateMemberCalendarConfig(await readJson(resolve(project, 'github-pages/member-calendar.config.json')));
 const siteSettings = validateSiteSettings(await readJson(resolve(project, 'github-pages/content/site-settings.json')));
 const domain = normalizeDomain(process.env.PAGES_DOMAIN || config.domain || '');
 const basePath = domain ? '/' : normalizeBase(process.env.PAGES_BASE_PATH ?? config.basePath ?? '/');
 const mediaBaseUrl = httpsUrl(process.env.PAGES_MEDIA_BASE_URL || config.mediaBaseUrl || '', 'mediaBaseUrl', { base: true });
 const clubUrl = httpsUrl(process.env.PAGES_CLUB_URL || config.clubUrl || '', 'clubUrl');
 const mediaFiles = (await Promise.all(['images', 'media/archive'].map(path => filesIn(resolve(publicDir, path))))).flat().filter(filename => imagePattern.test(filename) || videoPattern.test(filename));
+if (mediaFiles.some(filename => videoPattern.test(filename))) throw new Error('Les vidéos doivent être hébergées ailleurs. Aucun fichier vidéo local ne peut être publié avec le site.');
 const mediaPaths = new Set(mediaFiles.map(asPublicPath));
 const cmsImages = await inspectCmsImages(project);
 const publicPdfs = await inspectCmsDocuments(project);
@@ -188,14 +192,16 @@ if (!Array.isArray(rawMedia.photos)) throw new Error('public-media.json doit con
 const cmsPhotos = [];
 const rawCmsPhotos = await readCmsCollection(project, 'photos');
 for (const item of rawCmsPhotos) {
-  const label = `Photo ${item.id}`;
-  if (typeof item.image !== 'string' || !localMedia.has(item.image)) throw new Error(`${label} doit utiliser une image locale autorisée et présente dans le site.`);
+  const label = `Média ${item.id}`;
+  if (typeof item.image !== 'string' || (item.image || item.kind !== 'video') && !localMedia.has(item.image)) throw new Error(`${label} doit utiliser une image locale autorisée et présente dans le site.`);
   if (item.order !== undefined && item.order !== null && (!Number.isSafeInteger(item.order) || item.order < 0 || item.order > 1000000)) throw new Error(`${label} : l’ordre doit être un entier entre 0 et 1 000 000.`);
   const takenAt = validDate(item.date, `${label}.date`, true);
   if (takenAt && !/^\d{4}-\d{2}-\d{2}$/.test(takenAt)) throw new Error(`${label} : la date doit être au format AAAA-MM-JJ.`);
-  const metadata = cmsImages.get(item.image) || await inspectLocalRaster(resolve(publicDir, '.' + item.image));
+  const metadata = item.image ? cmsImages.get(item.image) || await inspectLocalRaster(resolve(publicDir, '.' + item.image)) : { width: 0, height: 0, bytes: 0, format: '' };
   cmsPhotos.push({
     id: item.id,
+    kind: item.kind,
+    videoUrl: item.videoUrl,
     title: item.title,
     alt: item.alt,
     album: item.album,
@@ -217,14 +223,20 @@ cmsPhotos.sort((a, b) => a.order - b.order || b.takenAt.localeCompare(a.takenAt)
 const photos = [...cmsPhotos, ...rawMedia.photos].map((photo, i) => {
   object(photo, `photos[${i}]`);
   if (photo.published !== true) throw new Error(`photos[${i}] doit être explicitement publiée avant de figurer dans le site public.`);
+  const kind = photo.kind ?? 'photo';
+  if (kind !== 'photo' && kind !== 'video') throw new Error(`photos[${i}].kind doit valoir photo ou video.`);
+  if (kind === 'photo' && photo.videoUrl !== undefined && photo.videoUrl !== null && photo.videoUrl !== '') throw new Error(`photos[${i}] : une photo ne doit pas contenir de lien vidéo.`);
+  const videoUrl = kind === 'video' ? parsePublicVideoUrl(photo.videoUrl).url : '';
   const isLocalPhoto = typeof photo.secureUrl === 'string' && localMedia.has(photo.secureUrl);
-  const secureUrl = isLocalPhoto ? photo.secureUrl : httpsUrl(photo.secureUrl, `photos[${i}].secureUrl`, { optional: false });
+  const secureUrl = isLocalPhoto ? photo.secureUrl : httpsUrl(photo.secureUrl, `photos[${i}].secureUrl`, { optional: kind === 'video' });
   if (isLocalPhoto && !/\.(?:jpe?g|png|webp|gif)$/i.test(secureUrl)) throw new Error(`photos[${i}] doit utiliser un fichier JPG, PNG, WebP ou GIF.`);
   if (photo.takenAt && (typeof photo.takenAt !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(photo.takenAt))) throw new Error(`photos[${i}].takenAt doit contenir une date au format AAAA-MM-JJ.`);
-  if (!isLocalPhoto && !/^https:\/\/res\.cloudinary\.com\/[A-Za-z0-9_-]+\/image\/upload\/v\d+\/hippocampes-du-robec\/[0-9a-f-]+\.(?:jpg|png|webp)$/.test(secureUrl)) throw new Error(`photos[${i}].secureUrl doit correspondre à une image locale autorisée ou à la photothèque Cloudinary du club.`);
-  for (const key of ['width', 'height']) if (!Number.isSafeInteger(photo[key]) || photo[key] <= 0 || photo[key] > 100000) throw new Error(`photos[${i}].${key} est invalide.`);
+  if (secureUrl && !isLocalPhoto && !/^https:\/\/res\.cloudinary\.com\/[A-Za-z0-9_-]+\/image\/upload\/v\d+\/hippocampes-du-robec\/[0-9a-f-]+\.(?:jpg|png|webp)$/.test(secureUrl)) throw new Error(`photos[${i}].secureUrl doit correspondre à une image locale autorisée ou à la photothèque Cloudinary du club.`);
+  if (secureUrl) for (const key of ['width', 'height']) if (!Number.isSafeInteger(photo[key]) || photo[key] <= 0 || photo[key] > 100000) throw new Error(`photos[${i}].${key} est invalide.`);
   return {
     id: routeId(photo.id, `photos[${i}]`),
+    kind,
+    videoUrl,
     version: Number.isSafeInteger(photo.version) && photo.version > 0 ? photo.version : 1,
     title: textValue(photo.title, `photos[${i}].title`, { limit: 1000 }),
     alt: textValue(photo.alt, `photos[${i}].alt`, { optional: true, limit: 2000 }),
@@ -236,10 +248,10 @@ const photos = [...cmsPhotos, ...rawMedia.photos].map((photo, i) => {
     secureUrl,
     publicId: textValue(photo.publicId, `photos[${i}].publicId`, { optional: true, limit: 1000 }),
     cloudName: textValue(photo.cloudName, `photos[${i}].cloudName`, { optional: true, limit: 200 }),
-    width: photo.width,
-    height: photo.height,
-    bytes: Number.isSafeInteger(photo.bytes) && photo.bytes >= 0 ? photo.bytes : 0,
-    format: secureUrl.match(/\.(jpe?g|png|webp|gif)$/i)[1].toLowerCase().replace('jpeg', 'jpg'),
+    width: secureUrl ? photo.width : 0,
+    height: secureUrl ? photo.height : 0,
+    bytes: secureUrl && Number.isSafeInteger(photo.bytes) && photo.bytes >= 0 ? photo.bytes : 0,
+    format: secureUrl ? secureUrl.match(/\.(jpe?g|png|webp|gif)$/i)[1].toLowerCase().replace('jpeg', 'jpg') : '',
     createdAt: validDate(photo.createdAt, `photos[${i}].createdAt`, true),
     updatedAt: validDate(photo.updatedAt, `photos[${i}].updatedAt`, true),
   };
@@ -334,7 +346,7 @@ async function adminCollection(name, items, fields) {
 const settingsPath = 'github-pages/content/site-settings.json';
 const { sha: settingsSha } = await adminSource(settingsPath);
 const adminNews = await adminCollection('news', cmsNews, ['title', 'date', 'excerpt', 'body', 'image', 'url']);
-const adminPhotos = await adminCollection('photos', rawCmsPhotos, ['title', 'image', 'alt', 'album', 'date', 'description', 'credit', 'order']);
+const adminPhotos = await adminCollection('photos', rawCmsPhotos, ['title', 'image', 'alt', 'album', 'date', 'description', 'credit', 'order', 'kind', 'videoUrl']);
 const adminDocuments = await adminCollection('documents', cmsDocuments, ['title', 'description', 'category', 'season', 'url', 'date', 'format', 'order']);
 const adminMedia = await Promise.all(mediaFiles.filter(filename => localMedia.has(asPublicPath(filename)) && /\.(?:jpe?g|png|webp|gif)$/i.test(filename)).map(async filename => {
   const path = asPublicPath(filename);
@@ -362,6 +374,7 @@ const routeRecords = [
   { path: '/activites/', title: 'Nos activités — Les Hippocampes du Robec', description: 'Apnée, plongée bouteille, formations et sorties : découvrez les activités des Hippocampes du Robec et les rendez-vous du club à Darnétal.' },
   { path: '/archives/', title: 'Les archives — Les Hippocampes du Robec' },
   { path: '/actualites/', title: 'Les actualités — Les Hippocampes du Robec' },
+  { path: '/photos-videos/', title: 'Photos & vidéos — Les Hippocampes du Robec', description: 'Les photos, vidéos et albums des Hippocampes du Robec : retrouvez les sorties, les découvertes et les moments partagés au club.' },
   { path: '/agenda/', title: `Agenda ${siteSettings.season.name} — Les Hippocampes du Robec`, description: `Le calendrier ${siteSettings.season.name} des Hippocampes du Robec : entraînements, formations, sorties et vie du club. Consultez les dates et ajoutez les rendez-vous à votre agenda.` },
   { path: '/documents/', title: 'Documents — Les Hippocampes du Robec', description: `Les documents des Hippocampes du Robec : dossier d’adhésion ${siteSettings.season.name} à télécharger, règlement intérieur, statuts et ressources du club.` },
   { path: '/admin/', title: 'Administration — Les Hippocampes du Robec', noindex: true },
@@ -389,7 +402,8 @@ if (siteUrl && !preview) {
 const outputFiles = await filesIn(www);
 for (const filename of outputFiles) {
   const path = relative(www, filename).split(sep).join('/');
-  if (/^(?:club|data|private|members)\/|(?:^|\/)(?:members|diplomas|club-records|club-documents|private-members|private-documents|membres-import-prive[^/]*)\.json$|(?:^|\/)membres_[^/]*\.xlsx$/i.test(path)) throw new Error(`Donnée privée interdite dans la publication : ${path}`);
+  if (/^(?:club|data|private|members|supabase)\/|(?:^|\/)(?:members|diplomas|agenda-events|agenda-access|club-records|club-documents|private-members|private-documents|membres-import-prive[^/]*)\.json$|(?:^|\/)membres_[^/]*\.xlsx$/i.test(path)) throw new Error(`Donnée privée interdite dans la publication : ${path}`);
+  if (videoPattern.test(path)) throw new Error(`Fichier vidéo interdit dans la publication : ${path}`);
 }
 const publishedMedia = outputFiles.filter(filename => imagePattern.test(filename) || videoPattern.test(filename));
 const unexpectedMedia = publishedMedia.filter(filename => !localMedia.has('/' + relative(www, filename).split(sep).join('/')));
@@ -421,6 +435,7 @@ await writeFile(resolve(staging, 'BUILD-INFO.json'), JSON.stringify({
   clubPortalConfigured: Boolean(clubUrl),
   privateDataIncluded: false,
   credentialsIncluded: false,
+  memberCalendarConfigured: memberCalendarConfig.enabled,
   description,
 }, null, 2) + '\n');
 await rm(destination, { recursive: true, force: true });

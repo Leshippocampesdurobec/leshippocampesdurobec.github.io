@@ -1,3 +1,5 @@
+import { validateCalendarEventFields, type PublicEvent } from './public-site-settings.mjs';
+
 /** Private club data never belongs in the public website repository or export. */
 export const PRIVATE_CLUB_REPOSITORY = 'Leshippocampesdurobec/Hippocampes-prive';
 export const PRIVATE_CLUB_BRANCH = 'main';
@@ -5,11 +7,12 @@ export const PRIVATE_CLUB_MAX_FILE_BYTES = 5 * 1024 * 1024;
 export const PRIVATE_CLUB_MEMBERS_PATH = 'club/members.json';
 export const PRIVATE_CLUB_DOCUMENTS_PATH = 'club/documents.json';
 export const PRIVATE_CLUB_DIPLOMAS_PATH = 'club/diplomas.json';
+export const PRIVATE_CLUB_CALENDAR_PATH = 'club/agenda-events.json';
 export const PRIVATE_CLUB_MAX_IMPORT_BYTES = 2 * 1024 * 1024;
 const MAX_REGISTER_BYTES = 1024 * 1024;
 const MAX_RECORDS = 2000;
 const MAX_DIPLOMAS = 500;
-const REGISTER_PATHS = { members: PRIVATE_CLUB_MEMBERS_PATH, documents: PRIVATE_CLUB_DOCUMENTS_PATH, diplomas: PRIVATE_CLUB_DIPLOMAS_PATH };
+const REGISTER_PATHS = { members: PRIVATE_CLUB_MEMBERS_PATH, documents: PRIVATE_CLUB_DOCUMENTS_PATH, diplomas: PRIVATE_CLUB_DIPLOMAS_PATH, events: PRIVATE_CLUB_CALENDAR_PATH };
 type Register = keyof typeof REGISTER_PATHS;
 const API = 'https://api.github.com';
 const REPO = `/repos/${PRIVATE_CLUB_REPOSITORY}`;
@@ -25,17 +28,21 @@ export interface PrivateMember {
   emergencyContact: string; level: string; role: 'member' | 'instructor' | 'treasurer' | 'admin';
   groups: string[]; caciExpiry: string; licenseExpiry: string; licenseNumber: string;
   status: 'pending' | 'active' | 'inactive'; season: string; membershipFormReceived: boolean;
+  calendarUserId: string; calendarEnabled: boolean; calendarCordir: boolean;
   notes: string; archived: boolean; updatedAt: string;
 }
 export interface PrivateDiploma {
-  id: string; name: string; category: string; description: string; updatedAt: string;
+  id: string; name: string; category: string; description: string; grantsTrainingAccess: boolean; updatedAt: string;
+}
+export interface PrivateCalendarEvent extends PublicEvent {
+  audience: 'cordir' | 'training'; updatedAt: string;
 }
 export interface PrivateDocument {
   id: string; title: string; category: string; memberId: string; season: string; description: string;
   filePath: string; filename: string; mimeType: string; size: number; archived: boolean; updatedAt: string;
 }
 export interface PrivateClubSnapshot {
-  headSha: string; treeSha: string; members: PrivateMember[]; documents: PrivateDocument[]; diplomas: PrivateDiploma[];
+  headSha: string; treeSha: string; members: PrivateMember[]; documents: PrivateDocument[]; diplomas: PrivateDiploma[]; calendarEvents: PrivateCalendarEvent[];
   fileShas: Record<string, string>;
 }
 export interface PrivateClubCommit { sha: string; url: string }
@@ -110,7 +117,7 @@ function checkedFilePath(value: unknown, documentId?: string): { path: string; e
 
 export function validatePrivateMember(value: unknown): PrivateMember {
   const item = object(value);
-  fields(item, ['id', 'firstName', 'lastName', 'email', 'phone', 'salutation', 'birthDate', 'address', 'postalCode', 'city', 'country', 'insurance', 'secondaryPhone', 'training', 'diplomaIds', 'emergencyContact', 'level', 'role', 'groups', 'caciExpiry', 'licenseExpiry', 'licenseNumber', 'status', 'season', 'membershipFormReceived', 'notes', 'archived', 'updatedAt']);
+  fields(item, ['id', 'firstName', 'lastName', 'email', 'phone', 'salutation', 'birthDate', 'address', 'postalCode', 'city', 'country', 'insurance', 'secondaryPhone', 'training', 'diplomaIds', 'emergencyContact', 'level', 'role', 'groups', 'caciExpiry', 'licenseExpiry', 'licenseNumber', 'status', 'season', 'membershipFormReceived', 'calendarUserId', 'calendarEnabled', 'calendarCordir', 'notes', 'archived', 'updatedAt']);
   const email = text(item.email, 'L’adresse email', 254);
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(email)) invalid('L’adresse email est invalide.');
   const groups = labels(item.groups, 'groupes');
@@ -127,6 +134,7 @@ export function validatePrivateMember(value: unknown): PrivateMember {
     level: text(item.level, 'Le niveau', 80), role: choice(item.role, ['member', 'instructor', 'treasurer', 'admin'], 'member'), groups,
     caciExpiry: day(item.caciExpiry), licenseExpiry: day(item.licenseExpiry), licenseNumber: text(item.licenseNumber, 'La licence', 80),
     status: choice(item.status, ['pending', 'active', 'inactive'], 'pending'), season: text(item.season, 'La saison', 40),
+    calendarUserId: id(item.calendarUserId, true), calendarEnabled: bool(item.calendarEnabled), calendarCordir: bool(item.calendarCordir),
     membershipFormReceived: bool(item.membershipFormReceived), notes: text(item.notes, 'Les notes administratives', 4000),
     archived: bool(item.archived), updatedAt: timestamp(item.updatedAt),
   };
@@ -134,8 +142,23 @@ export function validatePrivateMember(value: unknown): PrivateMember {
 
 export function validatePrivateDiploma(value: unknown): PrivateDiploma {
   const item = object(value);
-  fields(item, ['id', 'name', 'category', 'description', 'updatedAt']);
-  return { id: id(item.id), name: text(item.name, 'Le nom du diplôme', 120, false), category: text(item.category, 'La catégorie', 80), description: text(item.description, 'La description', 1000), updatedAt: timestamp(item.updatedAt) };
+  fields(item, ['id', 'name', 'category', 'description', 'grantsTrainingAccess', 'updatedAt']);
+  return { id: id(item.id), name: text(item.name, 'Le nom du diplôme', 120, false), category: text(item.category, 'La catégorie', 80), description: text(item.description, 'La description', 1000), grantsTrainingAccess: bool(item.grantsTrainingAccess), updatedAt: timestamp(item.updatedAt) };
+}
+
+const CALENDAR_FIELDS = ['id', 'title', 'date', 'endDate', 'startTime', 'endTime', 'dateLabel', 'dateValue', 'category', 'calendarCategory', 'status', 'timeLabel', 'description', 'contactSubject', 'location', 'calendarDescription', 'sourceUrl'];
+export function validatePrivateCalendarEvent(value: unknown): PrivateCalendarEvent {
+  const item = object(value);
+  fields(item, [...CALENDAR_FIELDS, 'audience', 'updatedAt']);
+  if (item.audience !== 'cordir' && item.audience !== 'training') invalid('Choisissez un agenda privé : Cordir ou Entraînement.');
+  const audience = item.audience;
+  // Require a stable id for private updates; never derive one from a confidential title.
+  const eventId = text(item.id, 'L’identifiant de l’événement', 120, false);
+  if (!/^[a-z0-9][a-z0-9_-]{0,119}$/.test(eventId)) invalid('L’identifiant de l’événement doit contenir seulement des lettres minuscules, chiffres et tirets.');
+  const updatedAt = timestamp(item.updatedAt);
+  const commonFields = Object.fromEntries(CALENDAR_FIELDS.map(key => [key, item[key]]));
+  try { return { ...validateCalendarEventFields(commonFields), audience, updatedAt }; }
+  catch (error) { return invalid(error instanceof Error ? error.message : 'L’événement privé est invalide.'); }
 }
 
 export function validatePrivateDocument(value: unknown): PrivateDocument {
@@ -159,6 +182,17 @@ function list<T extends { id: string }>(value: unknown, validate: (value: unknow
   if (new Set(result.map(item => item.id)).size !== result.length) invalid('Le registre contient des identifiants en double.');
   return result;
 }
+function memberList(value: unknown): PrivateMember[] {
+  const result = list(value, validatePrivateMember);
+  const calendarUsers = result.map(member => member.calendarUserId).filter(Boolean);
+  if (new Set(calendarUsers).size !== calendarUsers.length) invalid('Ce compte de connexion est déjà lié à un autre adhérent. Un compte ne peut être rattaché qu’à une seule fiche.');
+  return result;
+}
+function calendarEventList(value: unknown): PrivateCalendarEvent[] {
+  const result = list(value, validatePrivateCalendarEvent);
+  if (result.length > 150) invalid('Les agendas privés peuvent contenir au maximum 150 événements.');
+  return result;
+}
 function normalizedName(value: string): string { return value.normalize('NFKD').replace(/\p{M}/gu, '').replace(/\s+/gu, ' ').trim().toLocaleLowerCase('fr-FR'); }
 function diplomaKey(value: PrivateDiploma): string { return `${normalizedName(value.category)}\u001f${normalizedName(value.name)}`; }
 function diplomaList(value: unknown): PrivateDiploma[] {
@@ -170,6 +204,18 @@ function diplomaList(value: unknown): PrivateDiploma[] {
 function validateDiplomaReferences(members: PrivateMember[], diplomas: PrivateDiploma[]) {
   const ids = new Set(diplomas.map(diploma => diploma.id));
   if (members.some(member => member.diplomaIds.some(diplomaId => !ids.has(diplomaId)))) invalid('Un diplôme attribué est absent du catalogue. Rechargez les dossiers avant d’enregistrer.');
+}
+
+/** This is an eligibility calculation only; authenticated server-side reads enforce it. */
+export function getMemberCalendarAccess(member: PrivateMember, diplomas: PrivateDiploma[]): { cordir: boolean; training: boolean } {
+  const denied = { cordir: false, training: false };
+  try {
+    const checked = validatePrivateMember(member), catalogue = diplomaList(diplomas);
+    validateDiplomaReferences([checked], catalogue);
+    if (!checked.calendarEnabled || !checked.calendarUserId || checked.archived) return denied;
+    const assigned = new Set(checked.diplomaIds);
+    return { cordir: checked.calendarCordir, training: catalogue.some(diploma => assigned.has(diploma.id) && diploma.grantsTrainingAccess) };
+  } catch { return denied; }
 }
 
 /** No diploma is inferred from a role, a preparation, a legacy level or a certificate date. */
@@ -184,7 +230,8 @@ export function validatePrivateMemberImport(value: unknown): PrivateMemberImport
   const raw = object(value);
   fields(raw, ['version', 'members', 'diplomas']);
   if (raw.version !== 1) invalid('Ce format d’import des adhérents n’est pas pris en charge.');
-  const members = list(raw.members, validatePrivateMember), diplomas = diplomaList(raw.diplomas);
+  const members = memberList(raw.members), diplomas = diplomaList(raw.diplomas);
+  if (members.some(member => member.calendarUserId || member.calendarEnabled || member.calendarCordir) || diplomas.some(diploma => diploma.grantsTrainingAccess)) invalid('Un import ne peut pas attribuer une identité de connexion ou des droits d’accès aux agendas. Configurez ces droits depuis les fiches et le catalogue.');
   validateDiplomaReferences(members, diplomas);
   const result: PrivateMemberImport = { version: 1, members, diplomas };
   if (new TextEncoder().encode(JSON.stringify(result)).byteLength > PRIVATE_CLUB_MAX_IMPORT_BYTES) invalid('Le fichier d’import dépasse 2 Mio.');
@@ -202,7 +249,7 @@ function memberIdentityKeys(member: PrivateMember): string[] {
 }
 
 function planMemberImport(payload: PrivateMemberImport, snapshot: Pick<PrivateClubSnapshot, 'members' | 'diplomas'>): { members: PrivateMember[]; diplomas: PrivateDiploma[]; preview: PrivateMemberImportPreview } {
-  const members = list(snapshot.members, validatePrivateMember), diplomas = diplomaList(snapshot.diplomas);
+  const members = memberList(snapshot.members), diplomas = diplomaList(snapshot.diplomas);
   validateDiplomaReferences(members, diplomas);
   const byId = new Map(diplomas.map(diploma => [diploma.id, diploma]));
   const byName = new Map(diplomas.map(diploma => [diplomaKey(diploma), diploma]));
@@ -227,7 +274,7 @@ function planMemberImport(payload: PrivateMemberImport, snapshot: Pick<PrivateCl
     }))];
     members.push({ ...member, diplomaIds }); keys.forEach(key => identities.add(key)); preview.added++;
   }
-  list(members, validatePrivateMember); diplomaList(diplomas); validateDiplomaReferences(members, diplomas);
+  memberList(members); diplomaList(diplomas); validateDiplomaReferences(members, diplomas);
   return { members, diplomas, preview };
 }
 
@@ -391,9 +438,10 @@ export class GitHubPrivateClubClient {
     return value[key] as unknown[];
   }
   async #snapshot(state: GitState): Promise<PrivateClubSnapshot> {
-    const members = list(await this.#register(state, PRIVATE_CLUB_MEMBERS_PATH, 'members'), validatePrivateMember);
+    const members = memberList(await this.#register(state, PRIVATE_CLUB_MEMBERS_PATH, 'members'));
     const documents = list(await this.#register(state, PRIVATE_CLUB_DOCUMENTS_PATH, 'documents'), validatePrivateDocument);
     const diplomas = diplomaList(await this.#register(state, PRIVATE_CLUB_DIPLOMAS_PATH, 'diplomas'));
+    const calendarEvents = calendarEventList(await this.#register(state, PRIVATE_CLUB_CALENDAR_PATH, 'events'));
     validateDiplomaReferences(members, diplomas);
     const memberIds = new Set(members.map(member => member.id));
     for (const document of documents) {
@@ -401,7 +449,7 @@ export class GitHubPrivateClubClient {
       const entry = state.entries.find(item => item.path === document.filePath);
       if (!entry || entry.mode !== '100644' || (entry.size !== undefined && entry.size !== document.size)) throw new PrivateClubError('response', 'Le fichier d’un document est absent ou ne correspond pas à sa fiche.');
     }
-    return { headSha: state.headSha, treeSha: state.treeSha, fileShas: state.fileShas, members, documents, diplomas };
+    return { headSha: state.headSha, treeSha: state.treeSha, fileShas: state.fileShas, members, documents, diplomas, calendarEvents };
   }
   async load(): Promise<PrivateClubSnapshot> { return this.#snapshot(await this.#state()); }
   #expected(snapshot: PrivateClubSnapshot, current: GitState, path: string) {
@@ -409,7 +457,7 @@ export class GitHubPrivateClubClient {
     if (previous !== undefined) sha(previous);
     if ((previous ?? null) !== (current.fileShas[path] ?? null)) throw new PrivateClubError('conflict', 'Le dossier a été modifié depuis son ouverture. Rechargez les données avant d’enregistrer. Votre saisie reste ouverte.');
   }
-  #serialize(key: Register, values: PrivateMember[] | PrivateDocument[] | PrivateDiploma[]): string {
+  #serialize(key: Register, values: PrivateMember[] | PrivateDocument[] | PrivateDiploma[] | PrivateCalendarEvent[]): string {
     const content = JSON.stringify({ version: key === 'members' ? 2 : 1, [key]: values }, null, 2) + '\n';
     if (new TextEncoder().encode(content).byteLength > MAX_REGISTER_BYTES) invalid('Le registre dépasse 1 Mio. Réduisez les notes ou archivez les données dans un outil adapté.');
     return content;
@@ -455,7 +503,7 @@ export class GitHubPrivateClubClient {
       const next = { ...checked, updatedAt };
       const diplomas = diplomaList([...latest.diplomas, ...additions.map(diploma => ({ ...diploma, updatedAt }))]);
       const members = latest.members.some(item => item.id === next.id) ? latest.members.map(item => item.id === next.id ? next : item) : [...latest.members, next];
-      list(members, validatePrivateMember);
+      memberList(members);
       validateDiplomaReferences(members, diplomas);
       return [
         { path: PRIVATE_CLUB_MEMBERS_PATH, content: this.#serialize('members', members) },
@@ -534,6 +582,23 @@ export class GitHubPrivateClubClient {
       ];
     }, 'Importer les adhérents et leurs diplômes');
     return { ...result, ...preview, changed: preview.added > 0 || preview.newDiplomas > 0 };
+  }
+  async saveCalendarEvent(event: PrivateCalendarEvent, snapshot: PrivateClubSnapshot): Promise<PrivateClubCommit> {
+    const checked = validatePrivateCalendarEvent(event);
+    return this.#save(snapshot, ['events'], latest => {
+      const next = { ...checked, updatedAt: new Date().toISOString() };
+      const calendarEvents = calendarEventList(latest.calendarEvents.some(item => item.id === next.id) ? latest.calendarEvents.map(item => item.id === next.id ? next : item) : [...latest.calendarEvents, next]);
+      return [{ path: PRIVATE_CLUB_CALENDAR_PATH, content: this.#serialize('events', calendarEvents) }];
+    }, 'Mettre à jour un événement de l’agenda privé');
+  }
+  async deleteCalendarEvent(eventId: string, snapshot: PrivateClubSnapshot): Promise<PrivateClubCommit> {
+    const checkedId = text(eventId, 'L’identifiant de l’événement', 120, false);
+    if (!/^[a-z0-9][a-z0-9_-]{0,119}$/.test(checkedId)) invalid('L’identifiant de l’événement est invalide.');
+    return this.#save(snapshot, ['events'], latest => {
+      if (!latest.calendarEvents.some(event => event.id === checkedId)) invalid('Cet événement n’est plus présent. Rechargez l’agenda privé.');
+      const calendarEvents = latest.calendarEvents.filter(event => event.id !== checkedId);
+      return [{ path: PRIVATE_CLUB_CALENDAR_PATH, content: this.#serialize('events', calendarEvents) }];
+    }, 'Supprimer un événement de l’agenda privé');
   }
   async saveDocument(document: PrivateDocument, fileBase64: string | null, snapshot: PrivateClubSnapshot): Promise<PrivateClubCommit> {
     const checked = validatePrivateDocument(document);

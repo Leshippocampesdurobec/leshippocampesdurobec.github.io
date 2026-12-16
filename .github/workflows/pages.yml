@@ -34,6 +34,8 @@ jobs:
         run: |
           node scripts/test-github-private-club.mjs
           node scripts/test-github-club-access.mjs
+          node scripts/test-member-calendar-service.mjs
+          node scripts/test-github-admin.mjs
       - name: Contrôler les adresses externes des médias
         id: media
         run: node scripts/check-pages-media-config.mjs

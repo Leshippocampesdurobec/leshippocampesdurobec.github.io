@@ -6,13 +6,14 @@ import { publicSiteSettings as settings } from '../../lib/public-site-content';
 import { mediaUrl, siteUrl } from '../../lib/site-delivery';
 import './site.css';
 
-type PublicSection = 'club' | 'activities' | 'agenda' | 'news' | 'archives' | 'documents';
+type PublicSection = 'club' | 'activities' | 'agenda' | 'news' | 'media' | 'archives' | 'documents';
 const BLOG_URL = 'https://les-hippocampes-du-robec.over-blog.com/';
 const PUBLIC_LINKS: { id: PublicSection; label: string; path: string }[] = [
   { id: 'club', label: 'Le club', path: '/le-club/' },
   { id: 'activities', label: 'Nos activités', path: '/activites/' },
   { id: 'agenda', label: 'L’agenda', path: '/agenda/' },
   { id: 'news', label: 'Actualités', path: '/actualites/' },
+  { id: 'media', label: 'Photos & vidéos', path: '/photos-videos/' },
   { id: 'archives', label: 'Archives', path: '/archives/' },
   { id: 'documents', label: 'Documents', path: '/documents/' },
 ];

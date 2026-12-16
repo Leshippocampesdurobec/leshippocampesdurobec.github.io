@@ -61,7 +61,7 @@ content:
     label: Lien complémentaire
     type: string
 - name: photos
-  label: Photos et albums
+  label: Photos, vidéos et albums
   type: collection
   path: github-pages/content/photos
   format: json
@@ -71,6 +71,7 @@ content:
     primary: title
     fields:
     - title
+    - kind
     - album
     - date
     sort: date
@@ -78,25 +79,42 @@ content:
   operations:
     rename: false
   fields:
+  - name: kind
+    label: Type de média
+    type: select
+    default: photo
+    required: true
+    options:
+      values:
+      - name: photo
+        label: Photo
+      - name: video
+        label: Vidéo
   - name: title
-    label: Titre de la photo
+    label: Titre du média
     type: string
     required: true
   - name: image
-    label: Photo
+    label: Photo ou image de couverture
     type: image
-    required: true
+    required: false
     options: *id001
-    description: JPG, PNG, WebP ou GIF, 5 Mo maximum.
-  - name: alt
-    label: Description de la photo
+    description: Obligatoire pour une photo, facultative pour une vidéo. JPG, PNG, WebP ou GIF, 5 Mo maximum.
+  - name: videoUrl
+    label: Lien de la vidéo
     type: string
-    required: true
+    required: false
+    default: ''
+    description: Obligatoire pour une vidéo. Lien HTTPS YouTube, Vimeo ou fichier MP4/WebM hébergé ailleurs ; les autres services sont affichés comme liens. Laissez vide pour une photo.
+  - name: alt
+    label: Description de l’image
+    type: string
+    required: false
   - name: album
     label: Nom de l’album
     type: string
     required: true
-    description: Utilisez le même nom pour regrouper les photos d’une sortie.
+    description: Utilisez le même nom pour regrouper les photos et vidéos d’une sortie.
   - name: date
     label: Date de la sortie
     type: date
@@ -108,6 +126,9 @@ content:
   - name: description
     label: Légende
     type: text
+  - name: credit
+    label: Crédit
+    type: string
   - name: order
     label: Ordre dans l’album
     type: number

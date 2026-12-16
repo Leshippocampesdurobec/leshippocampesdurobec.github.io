@@ -10,3 +10,6 @@ outputs/
 /diplomas.json
 membres-import-prive-*.json
 membres_*.xlsx
+/supabase/.temp/
+/supabase/.branches/
+/supabase/functions/.env*

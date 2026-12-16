@@ -1,0 +1,2 @@
+[functions.member-agenda]
+verify_jwt = true
