@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import {
   GitHubPrivateClubClient, PrivateClubError, PRIVATE_CLUB_REPOSITORY,
-  PRIVATE_CLUB_MEMBERS_PATH, PRIVATE_CLUB_DOCUMENTS_PATH, PRIVATE_CLUB_DIPLOMAS_PATH, PRIVATE_CLUB_CALENDAR_PATH, PRIVATE_CLUB_MAX_FILE_BYTES,
+  PRIVATE_CLUB_MEMBERS_PATH, PRIVATE_CLUB_DOCUMENTS_PATH, PRIVATE_CLUB_DIPLOMAS_PATH, PRIVATE_CLUB_CALENDAR_PATH, PRIVATE_CLUB_PARTICIPATION_PATH, PRIVATE_CLUB_MAX_FILE_BYTES,
   validatePrivateMember, validatePrivateDocument, validatePrivateFile, validatePrivateDiploma,
   validatePrivateMemberImport, previewPrivateMemberImport, matchesMemberDiplomas, validatePrivateCalendarEvent, getMemberCalendarAccess,
 } from '../lib/github-private-club.ts';
+import { emptyClubParticipation, saveParticipationSettings, registerOwnParticipation, cancelOwnParticipation, getRegistrationCycleSummary } from '../lib/club-participation.ts';
 
 // Fictional records and an in-memory Git implementation. No network or real data.
 const token = 'github_pat_' + 'testonly'.repeat(8);
@@ -33,6 +34,7 @@ function backend(options = {}) {
   if (!options.empty) entries.push({ path: PRIVATE_CLUB_MEMBERS_PATH, ...blob(serialize('members', options.members ?? [member], options.memberVersion ?? 1)) });
   if (options.diplomas) entries.push({ path: PRIVATE_CLUB_DIPLOMAS_PATH, ...blob(serialize('diplomas', options.diplomas)) });
   if (options.calendarEvents) entries.push({ path: PRIVATE_CLUB_CALENDAR_PATH, ...blob(serialize('events', options.calendarEvents, options.calendarVersion ?? 1)) });
+  if (options.participation) entries.push({ path: PRIVATE_CLUB_PARTICIPATION_PATH, ...blob(JSON.stringify(options.participation)) });
   if (options.withDocument) {
     entries.push({ path: PRIVATE_CLUB_DOCUMENTS_PATH, ...blob(serialize('documents', [document])) });
     entries.push({ path: filePath, ...blob(pngBytes) });
@@ -129,7 +131,7 @@ assert.throws(() => validatePrivateFile(Buffer.from('%PDF-1.7 incomplete'), file
   const api = backend({ empty: true });
   const client = new GitHubPrivateClubClient(token, api.fetcher);
   const initial = await client.load();
-  assert.deepEqual(initial.members, []); assert.deepEqual(initial.documents, []);
+  assert.deepEqual(initial.members, []); assert.deepEqual(initial.documents, []); assert.deepEqual(initial.participation, emptyClubParticipation());
   const result = await client.saveMember(member, initial);
   assert.ok(result.url.startsWith(`https://github.com/${PRIVATE_CLUB_REPOSITORY}/commit/`));
   const loaded = await client.load();
@@ -424,7 +426,7 @@ for (const changedRegister of ['members', 'diplomas']) {
 const calendarUserId = '77777777-7777-4777-8777-777777777777';
 const trainingDiploma = { ...diplomaA, grantsTrainingAccess: true };
 const calendarMember = { ...member, calendarUserId, calendarEnabled: true, calendarCordir: true, diplomaIds: [diplomaIdA, diplomaIdB] };
-const deniedCalendar = { cordir: false, training: false };
+const deniedCalendar = { members: false, cordir: false, training: false };
 const rawPrivateEvent = { id: 'evenement-prive-fictif', title: 'Rendez-vous privé fictif', date: '2027-01-10', startTime: '19:30', endTime: '20:30', category: 'Vie du club', description: 'Contenu confidentiel fictif.', audience: 'cordir' };
 const privateEvent = validatePrivateCalendarEvent(rawPrivateEvent);
 
@@ -433,12 +435,12 @@ assert.equal(diplomaA.grantsTrainingAccess, false, 'Legacy diplomas never implic
 assert.throws(() => validatePrivateMember({ ...member, calendarUserId: 'exemple@example.invalid' }), /identifiant/);
 assert.throws(() => validatePrivateMember({ ...member, calendarEnabled: 'true' }), /case à cocher/);
 assert.throws(() => validatePrivateDiploma({ ...diplomaA, grantsTrainingAccess: 1 }), /case à cocher/);
-assert.deepEqual(getMemberCalendarAccess(calendarMember, [trainingDiploma, diplomaB]), { cordir: true, training: true });
-assert.deepEqual(getMemberCalendarAccess({ ...calendarMember, calendarCordir: false }, [trainingDiploma, diplomaB]), { cordir: false, training: true });
-assert.deepEqual(getMemberCalendarAccess(calendarMember, [diplomaA, diplomaB]), { cordir: true, training: false });
-assert.deepEqual(getMemberCalendarAccess({ ...calendarMember, diplomaIds: [diplomaIdB] }, [trainingDiploma, diplomaB]), { cordir: true, training: false }, 'Only an assigned, explicitly flagged diploma can grant training access.');
+assert.deepEqual(getMemberCalendarAccess(calendarMember, [trainingDiploma, diplomaB]), { members: true, cordir: true, training: true });
+assert.deepEqual(getMemberCalendarAccess({ ...calendarMember, calendarCordir: false }, [trainingDiploma, diplomaB]), { members: true, cordir: false, training: true });
+assert.deepEqual(getMemberCalendarAccess(calendarMember, [diplomaA, diplomaB]), { members: true, cordir: true, training: false });
+assert.deepEqual(getMemberCalendarAccess({ ...calendarMember, diplomaIds: [diplomaIdB] }, [trainingDiploma, diplomaB]), { members: true, cordir: true, training: false }, 'Only an assigned, explicitly flagged diploma can grant training access.');
 for (const override of [{ calendarEnabled: false }, { calendarUserId: '' }, { archived: true }]) assert.deepEqual(getMemberCalendarAccess({ ...calendarMember, ...override }, [trainingDiploma, diplomaB]), deniedCalendar);
-assert.deepEqual(getMemberCalendarAccess({ ...calendarMember, role: 'member', status: 'pending', level: '', training: [] }, [trainingDiploma, diplomaB]), { cordir: true, training: true }, 'Eligibility does not infer a rule from imported status, role, level or preparations.');
+assert.deepEqual(getMemberCalendarAccess({ ...calendarMember, role: 'member', status: 'pending', level: '', training: [] }, [trainingDiploma, diplomaB]), { members: true, cordir: true, training: true }, 'Eligibility does not infer a rule from imported status, role, level or preparations.');
 assert.deepEqual(getMemberCalendarAccess({ ...member, role: 'admin', level: 'Entraîneur', groups: ['Cordir'] }, [trainingDiploma]), deniedCalendar);
 assert.deepEqual(getMemberCalendarAccess({ ...calendarMember, diplomaIds: [diplomaIdA, alternateDiplomaId] }, [trainingDiploma]), deniedCalendar, 'An unknown diploma reference fails closed for both private audiences.');
 
@@ -474,7 +476,7 @@ assert.deepEqual(getMemberCalendarAccess({ ...calendarMember, diplomaIds: [diplo
   assert.equal(getMemberCalendarAccess(current.members[0], current.diplomas).training, true);
   await client.deleteDiploma(diplomaIdA, current);
   current = await client.load();
-  assert.deepEqual(getMemberCalendarAccess(current.members[0], current.diplomas), { cordir: true, training: false }, 'Atomic diploma deletion revokes training while preserving independent Cordir access.');
+  assert.deepEqual(getMemberCalendarAccess(current.members[0], current.diplomas), { members: true, cordir: true, training: false }, 'Atomic diploma deletion revokes training while preserving independent Cordir access.');
   await client.archiveMember(memberId, true, current);
   current = await client.load();
   assert.deepEqual(getMemberCalendarAccess(current.members[0], current.diplomas), deniedCalendar);
@@ -547,4 +549,97 @@ for (const options of [{ calendarEvents: [privateEvent, { ...privateEvent, audie
   await assert.rejects(() => client.saveCalendarEvent(privateEvent, initial), error => error.code === 'conflict');
   assert.equal(api.head(), initial.headSha, 'A concurrent branch update cannot publish the private event over another commit.');
 }
-console.log('Private club: private/admin access, legacy defaults, member and diploma CRUD, idempotent imports, explicit calendar identities and grants, fail-closed eligibility, private agenda CRUD and conflicts, document validation and token cleanup passed. No real network or member data.');
+assert.deepEqual(getMemberCalendarAccess({ ...calendarMember, calendarCordir: false, diplomaIds: [] }, []), { members: true, cordir: false, training: false }, 'Member access never implicitly grants CODIR or training.');
+assert.equal(validatePrivateCalendarEvent({ ...rawPrivateEvent, audience: 'members' }).audience, 'members');
+const outingId = '99999999-9999-4999-8999-999999999999';
+const outing = validatePrivateCalendarEvent({ ...rawPrivateEvent, id: outingId, audience: 'members', calendarCategory: 'sortie' });
+const outingSettings = { eventKey: `private:${outingId}`, enabled: true, totalCents: 5000, depositCents: 1000, currency: 'EUR', updatedAt: '' };
+const registrationRequestId = '20000000-0000-4000-8000-000000000001';
+const paymentRequestId = '20000000-0000-4000-8000-000000000002';
+const reversalRequestId = '20000000-0000-4000-8000-000000000003';
+const firstParticipation = registerOwnParticipation(saveParticipationSettings(emptyClubParticipation(), outingSettings, '2020-01-01T10:00:00.000Z'), { eventKey: outingSettings.eventKey, memberId, requestId: registrationRequestId, expectedTerms: { totalCents: outingSettings.totalCents, depositCents: outingSettings.depositCents } }, '2020-01-01T10:00:00.000Z');
+const paymentInput = { registrationId: firstParticipation.registrationId, cycle: 1, amountCents: 1000, stage: 'deposit', paidOn: '2020-01-02', method: 'Chèque fictif', note: '', requestId: paymentRequestId };
+{
+  const api = backend({ calendarEvents: [{ ...outing, calendarCategory: 'formation' }] }), client = new GitHubPrivateClubClient(token, api.fetcher);
+  await client.saveParticipationSettings(outingSettings, await client.load());
+  assert.equal((await client.load()).participation.settings[0].enabled, true, 'Dated training and other non-holiday events may accept registrations too.');
+  const holidayApi = backend({ calendarEvents: [{ ...outing, calendarCategory: 'ferie' }] }), holidayClient = new GitHubPrivateClubClient(token, holidayApi.fetcher);
+  const holidaySnapshot = await holidayClient.load();
+  await assert.rejects(() => holidayClient.saveParticipationSettings(outingSettings, holidaySnapshot), /non férié/);
+  assert.equal(holidayApi.writes().length, 0);
+}
+{
+  const api = backend({ calendarEvents: [outing] }), client = new GitHubPrivateClubClient(token, api.fetcher), before = await client.load();
+  await client.saveParticipationSettings(outingSettings, before);
+  const loaded = await client.load();
+  assert.equal(loaded.participation.settings[0].eventKey, outingSettings.eventKey);
+  assert.equal(loaded.participation.registrations.length, 0, 'Opening registration never invents attendees.');
+  const tree = api.writes().find(call => call.path.endsWith('/git/trees'));
+  assert.deepEqual(tree.body.tree.map(item => item.path), [PRIVATE_CLUB_PARTICIPATION_PATH]);
+  await assert.rejects(() => client.saveParticipationSettings({ ...outingSettings, eventKey: 'private:88888888-8888-4888-8888-888888888888' }, loaded), /événement privé/);
+  await client.deleteCalendarEvent(outing.id, loaded);
+  const closed = await client.load();
+  assert.equal(closed.participation.settings[0].enabled, false, 'Deleting an unused outing closes its registration in the same commit.');
+  assert.equal(closed.calendarEvents.length, 0);
+  assert.equal(api.writes().filter(call => call.path.endsWith('/git/commits')).length, 2);
+}
+{
+  const api = backend({ calendarEvents: [outing], participation: firstParticipation.state });
+  const client = new GitHubPrivateClubClient(token, api.fetcher), before = await client.load();
+  const memberBytes = api.bytes(PRIVATE_CLUB_MEMBERS_PATH), eventsBytes = api.bytes(PRIVATE_CLUB_CALENDAR_PATH);
+  const saved = await client.addPayment(paymentInput, before);
+  assert.equal(saved.changed, true); assert.equal(saved.cycle, 1);
+  let loaded = await client.load(), writes = api.writes().length;
+  const duplicate = await client.addPayment(paymentInput, loaded);
+  assert.equal(duplicate.changed, false); assert.equal(api.writes().length, writes, 'Idempotent payment retry creates no Git commit.');
+  await assert.rejects(() => client.addPayment({ ...paymentInput, amountCents: 2000 }, loaded), error => error.code === 'conflict');
+  await assert.rejects(() => client.deleteCalendarEvent(outing.id, loaded), /historique/);
+  assert.equal(api.writes().length, writes);
+  const entry = loaded.participation.ledger[0];
+  const reversal = { paymentId: entry.id, paidOn: '2020-01-03', note: 'Correction de saisie fictive', requestId: reversalRequestId };
+  await client.reversePayment(reversal, loaded);
+  loaded = await client.load(); writes = api.writes().length;
+  assert.equal(loaded.participation.ledger.length, 2);
+  assert.equal(getRegistrationCycleSummary(loaded.participation, firstParticipation.registrationId).paidCents, 0);
+  assert.equal((await client.reversePayment(reversal, loaded)).changed, false); assert.equal(api.writes().length, writes);
+  const changedPaths = api.writes().filter(call => call.path.endsWith('/git/trees')).flatMap(call => call.body.tree.map(item => item.path));
+  assert.deepEqual([...new Set(changedPaths)], [PRIVATE_CLUB_PARTICIPATION_PATH], 'Payments never modify member identities, event visibility or public content.');
+  assert.deepEqual(api.bytes(PRIVATE_CLUB_MEMBERS_PATH), memberBytes); assert.deepEqual(api.bytes(PRIVATE_CLUB_CALENDAR_PATH), eventsBytes);
+  assert.ok(api.calls.every(call => !call.path.includes('leshippocampesdurobec.github.io')), 'The admin private client never writes the public repository.');
+}
+{
+  const cancelled = cancelOwnParticipation(firstParticipation.state, { eventKey: outingSettings.eventKey, memberId, registrationId: firstParticipation.registrationId, cycle: 1, requestId: reversalRequestId }, '2020-01-01T11:00:00.000Z').state;
+  const api = backend({ calendarEvents: [outing], participation: cancelled }), client = new GitHubPrivateClubClient(token, api.fetcher);
+  const snapshot = await client.load();
+  await assert.rejects(() => client.deleteCalendarEvent(outing.id, snapshot), /historique/);
+  assert.equal(api.writes().length, 0, 'Cancelled inscriptions still protect the outing and its history.');
+}
+{
+  const api = backend({ calendarEvents: [outing], participation: firstParticipation.state }), client = new GitHubPrivateClubClient(token, api.fetcher), stale = await client.load();
+  const updated = saveParticipationSettings(firstParticipation.state, { ...outingSettings, enabled: false });
+  api.changeFile(PRIVATE_CLUB_PARTICIPATION_PATH, JSON.stringify(updated));
+  await assert.rejects(() => client.addPayment(paymentInput, stale), error => error.code === 'conflict');
+  await assert.rejects(() => client.saveParticipationSettings(outingSettings, stale), error => error.code === 'conflict');
+  assert.equal(api.writes().length, 0);
+  const current = await client.load(); api.setPrivate(false);
+  const calls = api.calls.length;
+  await assert.rejects(() => client.addPayment(paymentInput, current), error => error.code === 'privacy');
+  assert.ok(api.calls.slice(calls).every(call => call.path === `/repos/${PRIVATE_CLUB_REPOSITORY}`), 'Revoked privacy stops all private content requests before a financial write.');
+}
+{
+  const api = backend({ calendarEvents: [outing], participation: firstParticipation.state, race: true }), client = new GitHubPrivateClubClient(token, api.fetcher), snapshot = await client.load();
+  await assert.rejects(() => client.addPayment(paymentInput, snapshot), error => error.code === 'conflict');
+  assert.equal(api.head(), snapshot.headSha, 'Financial updates never force a concurrent Git history.');
+  assert.equal(JSON.parse(api.bytes(PRIVATE_CLUB_PARTICIPATION_PATH)).ledger.length, 0);
+}
+for (const options of [{ privateRepo: false }, { hasPages: true }, { permissions: { push: false } }]) {
+  const api = backend({ ...options, calendarEvents: [outing], participation: firstParticipation.state }), client = new GitHubPrivateClubClient(token, api.fetcher);
+  await assert.rejects(() => client.addPayment(paymentInput, { fileShas: {} }));
+  assert.equal(api.writes().length, 0);
+}
+{
+  const orphaned = { ...firstParticipation.state, registrations: [{ ...firstParticipation.state.registrations[0], memberId: '88888888-8888-4888-8888-888888888888' }] };
+  const api = backend({ participation: orphaned });
+  await assert.rejects(() => new GitHubPrivateClubClient(token, api.fetcher).load(), /adhérent absent/);
+}
+console.log('Private club: private/admin authorization, members and diploma access, imports, private agendas, participation settings, immutable financial corrections, history preservation, privacy, conflicts and token cleanup passed. Synthetic fixtures only.');

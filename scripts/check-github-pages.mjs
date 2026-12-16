@@ -56,12 +56,12 @@ async function walk(directory) {
 
 const files = await walk(root);
 const paths = new Set(files.map(path => relative(root, path).split('\\').join('/')));
-for (const name of ['index.html', '404.html', '.nojekyll', 'favicon.svg', 'content/archive-index.json', 'content/public-club.json', 'content/public-media.json', 'content/public-documents.json', 'content/admin-content.json', 'le-club/index.html', 'activites/index.html', 'archives/index.html', 'actualites/index.html', 'photos-videos/index.html', 'agenda/index.html', 'documents/index.html', 'admin/index.html']) assert.ok(paths.has(name), `Fichier public absent : ${name}`);
+for (const name of ['index.html', '404.html', '.nojekyll', 'favicon.svg', 'content/archive-index.json', 'content/public-club.json', 'content/public-media.json', 'content/public-documents.json', 'content/admin-content.json', 'le-club/index.html', 'activites/index.html', 'archives/index.html', 'actualites/index.html', 'photos-videos/index.html', 'agenda/index.html', 'documents/index.html', 'membres/index.html', 'admin/index.html']) assert.ok(paths.has(name), `Fichier public absent : ${name}`);
 const forbidden = /(?:^|\/)(?:\.git|\.env[^/]*|\.openai|\.wrangler|club\.sqlite[^/]*|auth\.mjs|server\.mjs|package\.json)(?:\/|$)|\.(?:sqlite(?:-wal|-shm)?|pem|map)$/i;
 const mediaPattern = /\.(?:avif|gif|jpe?g|png|webp|bmp|tiff?|heic|heif|mp4|webm|mov|m4v|mkv|avi|ogv)$/i;
 for (const path of paths) {
   assert.ok(!forbidden.test(path), `Fichier privé ou de développement dans la publication : ${path}`);
-  assert.ok(!/^(?:club|data|private|members|supabase)\/|(?:^|\/)(?:members|diplomas|agenda-events|agenda-access|club-records|club-documents|private-members|private-documents|membres-import-prive[^/]*)\.json$|(?:^|\/)membres_[^/]*\.xlsx$/i.test(path), `Donnée de gestion privée dans la publication : ${path}`);
+  assert.ok(!/^(?:club|data|private|members|supabase)\/|(?:^|\/)(?:members|diplomas|agenda-events|agenda-access|participation|club-records|club-documents|private-members|private-documents|membres-import-prive[^/]*)\.json$|(?:^|\/)membres_[^/]*\.xlsx$/i.test(path), `Donnée de gestion privée dans la publication : ${path}`);
   assert.ok(!/\.(?:mp4|webm|mov|m4v|mkv|avi|ogv)$/i.test(path), `Les vidéos doivent rester hébergées ailleurs : ${path}`);
   if (!preview && mediaPattern.test(path)) assert.ok(localMedia.has('/' + path), `Média local non autorisé dans la publication : ${path}`);
   if (/\.pdf$/i.test(path)) assert.ok(publicPdfs.has('/' + path), `PDF public non autorisé : ${path}`);
@@ -230,7 +230,7 @@ for (const file of files) {
   }
   if (extname(file) === '.js') {
     const js = await readFile(file, 'utf8');
-    for (const marker of ['CLOUDINARY_API_SECRET', 'PORTABLE_SESSION_SECRET', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_SECRET_KEY', 'GITHUB_PRIVATE_READ_TOKEN', 'CLUB_GITHUB_READ_TOKEN', 'GITHUB_PRIVATE_TOKEN', 'hippocampes_session', 'x-openai-account-user-id', 'node:sqlite']) assert.ok(!js.includes(marker), `Code serveur détecté dans le navigateur : ${marker}`);
+    for (const marker of ['CLOUDINARY_API_SECRET', 'PORTABLE_SESSION_SECRET', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_SECRET_KEY', 'GITHUB_PRIVATE_READ_TOKEN', 'CLUB_GITHUB_READ_TOKEN', 'CLUB_GITHUB_WRITE_TOKEN', 'GITHUB_PRIVATE_TOKEN', 'hippocampes_session', 'x-openai-account-user-id', 'node:sqlite']) assert.ok(!js.includes(marker), `Code serveur détecté dans le navigateur : ${marker}`);
   }
 }
 assert.equal(htmlPages, info.publicRoutes + 1, 'Les pages publiées doivent comprendre les routes et la page 404.');

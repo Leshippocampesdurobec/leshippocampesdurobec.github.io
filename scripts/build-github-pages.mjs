@@ -377,6 +377,7 @@ const routeRecords = [
   { path: '/photos-videos/', title: 'Photos & vidéos — Les Hippocampes du Robec', description: 'Les photos, vidéos et albums des Hippocampes du Robec : retrouvez les sorties, les découvertes et les moments partagés au club.' },
   { path: '/agenda/', title: `Agenda ${siteSettings.season.name} — Les Hippocampes du Robec`, description: `Le calendrier ${siteSettings.season.name} des Hippocampes du Robec : entraînements, formations, sorties et vie du club. Consultez les dates et ajoutez les rendez-vous à votre agenda.` },
   { path: '/documents/', title: 'Documents — Les Hippocampes du Robec', description: `Les documents des Hippocampes du Robec : dossier d’adhésion ${siteSettings.season.name} à télécharger, règlement intérieur, statuts et ressources du club.` },
+  { path: '/membres/', title: 'Espace membre — Les Hippocampes du Robec', noindex: true },
   { path: '/admin/', title: 'Administration — Les Hippocampes du Robec', noindex: true },
   ...archiveEntries.map(entry => ({ path: '/archives/' + entry.id + '/', title: entry.title + ' — Les Hippocampes du Robec' })),
   ...news.map(item => ({ path: '/actualites/' + item.id + '/', title: item.title + ' — Les Hippocampes du Robec' })),
@@ -402,7 +403,7 @@ if (siteUrl && !preview) {
 const outputFiles = await filesIn(www);
 for (const filename of outputFiles) {
   const path = relative(www, filename).split(sep).join('/');
-  if (/^(?:club|data|private|members|supabase)\/|(?:^|\/)(?:members|diplomas|agenda-events|agenda-access|club-records|club-documents|private-members|private-documents|membres-import-prive[^/]*)\.json$|(?:^|\/)membres_[^/]*\.xlsx$/i.test(path)) throw new Error(`Donnée privée interdite dans la publication : ${path}`);
+  if (/^(?:club|data|private|members|supabase)\/|(?:^|\/)(?:members|diplomas|agenda-events|agenda-access|participation|club-records|club-documents|private-members|private-documents|membres-import-prive[^/]*)\.json$|(?:^|\/)membres_[^/]*\.xlsx$/i.test(path)) throw new Error(`Donnée privée interdite dans la publication : ${path}`);
   if (videoPattern.test(path)) throw new Error(`Fichier vidéo interdit dans la publication : ${path}`);
 }
 const publishedMedia = outputFiles.filter(filename => imagePattern.test(filename) || videoPattern.test(filename));

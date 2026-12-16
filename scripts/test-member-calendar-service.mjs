@@ -15,10 +15,10 @@ const sessionToken = 'synthetic.session.' + 'x'.repeat(40);
 const member = validatePrivateMember({ id: memberId, firstName: 'Membre', lastName: 'Fictif', email: 'fiche-privee@example.invalid', notes: 'PRIVATE_MEMBER_NOTE', calendarUserId: subject, calendarEnabled: true, calendarCordir: true, diplomaIds: [diplomaId] });
 const diploma = validatePrivateDiploma({ id: diplomaId, name: 'Diplôme fictif de test', grantsTrainingAccess: true });
 const fields = validateCalendarEventFields({ id: 'evenement-fictif', title: 'Rendez-vous fictif', date: '2027-01-15', startTime: '19:00', endTime: '20:00', category: 'Vie du club', calendarCategory: 'club', description: 'Description fictive', status: 'confirmed' });
-const event = audience => validatePrivateCalendarEvent({ ...fields, id: audience === 'cordir' ? '44444444-4444-4444-8444-444444444444' : '55555555-5555-4555-8555-555555555555', audience, title: audience === 'cordir' ? 'CORDIR_PRIVATE_SENTINEL' : 'TRAINING_PRIVATE_SENTINEL', updatedAt: '2026-12-16T12:00:00Z' });
+const event = audience => validatePrivateCalendarEvent({ ...fields, id: { cordir: '44444444-4444-4444-8444-444444444444', training: '55555555-5555-4555-8555-555555555555', members: '77777777-7777-4777-8777-777777777777' }[audience], audience, title: `${audience.toUpperCase()}_PRIVATE_SENTINEL`, updatedAt: '2026-12-16T12:00:00Z' });
 
 function fixture(overrides = {}) {
-  const state = { members: [structuredClone(member)], diplomas: [structuredClone(diploma)], events: [event('cordir'), event('training')], privateRepo: true, hasPages: false, authStatus: 200, confirmed: true, headChanged: false, githubStatus: 200, ...overrides };
+  const state = { members: [structuredClone(member)], diplomas: [structuredClone(diploma)], events: [event('members'), event('cordir'), event('training')], privateRepo: true, hasPages: false, authStatus: 200, confirmed: true, headChanged: false, githubStatus: 200, ...overrides };
   const calls = [];
   let headReads = 0;
   const fetcher = async (target, options) => {
@@ -36,7 +36,7 @@ function fixture(overrides = {}) {
     assert.equal(options.method || 'GET', 'GET', 'The calendar service must never write to GitHub.');
     if (state.githubStatus !== 200) return Response.json({ message: 'UPSTREAM_PRIVATE_DETAIL_' + config.githubToken }, { status: state.githubStatus });
     const root = '/repos/Leshippocampesdurobec/Hippocampes-prive';
-    if (url.pathname === root) return Response.json({ full_name: 'Leshippocampesdurobec/Hippocampes-prive', private: state.privateRepo, visibility: state.privateRepo ? 'private' : 'public', has_pages: state.hasPages });
+    if (url.pathname === root) return Response.json({ full_name: 'Leshippocampesdurobec/Hippocampes-prive', private: state.privateRepo, visibility: state.privateRepo ? 'private' : 'public', has_pages: state.hasPages, archived: state.archived ?? false, disabled: state.disabled ?? false });
     if (url.pathname === root + '/git/ref/heads/main') { headReads++; return Response.json({ object: { type: 'commit', sha: state.headChanged && headReads > 1 ? 'b'.repeat(40) : head } }); }
     const path = url.pathname.slice((root + '/contents/').length);
     assert.equal(url.searchParams.get('ref'), head, 'Read every register from the same immutable revision.');
@@ -65,7 +65,13 @@ assert.throws(() => buildPrivateEventsCalendar([event('cordir'), event('training
 {
   const app = fixture();
   const response = await app.request('/session');
-  assert.equal(response.status, 200); assert.deepEqual(await response.json(), { cordir: true, training: true });
+  assert.equal(response.status, 200); assert.deepEqual(await response.json(), { members: true, cordir: true, training: true, displayName: 'Membre Fictif' });
+  const memberFeed = await app.request('/events?scope=members');
+  assert.equal(memberFeed.status, 200);
+  const memberBody = await memberFeed.text();
+  assert.ok(memberBody.includes('MEMBERS_PRIVATE_SENTINEL')); assert.ok(!memberBody.includes('CORDIR_PRIVATE_SENTINEL')); assert.ok(!memberBody.includes('TRAINING_PRIVATE_SENTINEL'));
+  const memberExport = await app.request('/export?scope=members');
+  assert.equal(memberExport.status, 200); assert.ok((await memberExport.text()).includes('CLASS:PRIVATE'));
   const feed = await app.request('/events?scope=cordir');
   assert.equal(feed.status, 200); assert.equal(feed.headers.get('Cache-Control'), 'private, no-store');
   const body = await feed.text();
@@ -91,9 +97,10 @@ for (const override of [{ members: [{ ...member, calendarEnabled: false }] }, { 
 }
 {
   const app = fixture({ members: [{ ...member, calendarCordir: false, diplomaIds: [], role: 'admin', level: 'entraîneur' }] });
-  assert.deepEqual(await (await app.request('/session')).json(), { cordir: false, training: false }, 'Descriptive roles and user metadata never grant access.');
+  assert.deepEqual(await (await app.request('/session')).json(), { members: true, cordir: false, training: false, displayName: 'Membre Fictif' }, 'Descriptive roles and user metadata never grant access.');
+  assert.equal((await app.request('/events?scope=members')).status, 200);
 }
-for (const override of [{ privateRepo: false }, { hasPages: true }, { headChanged: true }, { githubStatus: 403 }, { githubStatus: 429 }, { members: [member, { ...member, id: '66666666-6666-4666-8666-666666666666', archived: true }] }]) {
+for (const override of [{ privateRepo: false }, { hasPages: true }, { archived: true }, { disabled: true }, { headChanged: true }, { githubStatus: 403 }, { githubStatus: 429 }, { members: [member, { ...member, id: '66666666-6666-4666-8666-666666666666', archived: true }] }]) {
   const response = await fixture(override).request('/events?scope=cordir');
   assert.equal(response.status, 503); const body = await response.text();
   assert.ok(!body.includes('SENTINEL')); assert.ok(!body.includes(config.githubToken)); assert.ok(!body.includes('UPSTREAM'));
