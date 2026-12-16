@@ -152,6 +152,14 @@
 .pvc-access-preparation{display:flex;align-items:flex-start;gap:9px;padding:14px 15px;border:1px solid #416378;border-radius:8px;background:#143247;color:#b8d5e4;font-size:13px;line-height:1.7;margin:0 0 20px}
 .pvc-access-preparation>svg{flex-shrink:0;margin-top:3px;color:#a6d6e5}
 .pvc-calendar-access-section .pvc-check-box{margin:12px 0}
+.pvc-calendar-access-section .pvc-permission-choice{margin:0;min-height:56px;transition:border-color .15s,background-color .15s}
+.pvc-permission-choice input[type=checkbox]{width:21px;height:21px;cursor:pointer}
+.pvc-permission-choice:focus-within{outline:2px solid #96dbe9;outline-offset:3px}
+.pvc-permission-choice.pvc-permission-selected{border-color:#69b7ab;background:#153d3e;color:#dcf7ed}
+.pvc-member-account-link summary>span{font-weight:400;color:#b1ccda}
+.pvc-member-account-link .pvc-account-error{display:grid;gap:8px;margin-top:12px}
+.pvc-account-error .pvc-field-warning{margin:0}
+.pvc-account-error .adm-text-link{justify-self:start;text-align:left}
 .pvc-field-warning{font-size:13px;line-height:1.6;color:#f2c5ad;margin:-5px 0 15px}
 .pvc-calendar-rights{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:17px 0}
 .pvc-calendar-rights>div{display:grid;gap:9px;padding:15px;border:1px solid #36576a;border-radius:8px;background:#102c3e;min-width:0}
@@ -159,6 +167,7 @@
 .pvc-calendar-rights p{font-size:13px;line-height:1.65;color:#abc8d7;overflow-wrap:anywhere;margin:0}
 .pvc-right-status{justify-self:start;padding:4px 8px;border-radius:5px;background:#31434f;color:#bdcdd5;font-size:12px;font-weight:650}
 .pvc-right-enabled{background:#275048;color:#b9edd7}
+.pvc-right-pending{background:#443b2d;color:#f0d7a5}
 .pvc-calendar-impact{padding:13px 15px;border:1px solid #86724d;border-radius:7px;background:#3c372a;color:#eddbb6;font-size:13px;line-height:1.7;margin:14px 0}
 .pvc-diploma-access-badge{display:inline-flex;align-items:center;gap:5px;margin-top:7px;padding:3px 7px;border-radius:5px;background:#1f494c;border:1px solid #3e6e72;color:#b7e5df;font-size:11px}
 .pvc-diploma-option .pvc-training-diploma{color:#b4e6d9}
