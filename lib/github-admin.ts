@@ -18,7 +18,9 @@ const rasterPattern = /\.(?:jpe?g|png|webp|gif)$/i;
 
 export interface AdminNews { title: string; date: string; excerpt: string; body: string; image: string; url: string }
 export interface AdminPhoto { title: string; image: string; alt: string; album: string; date: string; description: string; credit?: string; order: number; kind?: 'photo' | 'video'; videoUrl?: string }
+export interface AdminAlbum { title: string }
 export interface ManagedRecord<T> { id: string; path: string; sha: string; data: T }
+export interface AdminAlbumGroup { title: string; record?: ManagedRecord<AdminAlbum>; photos: ManagedRecord<AdminPhoto>[] }
 export interface AdminMedia { path: string; repoPath: string; sha: string; name: string; size?: number }
 export interface AdminSnapshot {
   headSha: string;
@@ -27,6 +29,7 @@ export interface AdminSnapshot {
   settingsSha: string;
   news: ManagedRecord<AdminNews>[];
   photos: ManagedRecord<AdminPhoto>[];
+  albums: ManagedRecord<AdminAlbum>[];
   documents: ManagedRecord<PublicDocument>[];
   documentFiles: AdminMedia[];
   media: AdminMedia[];
@@ -116,13 +119,46 @@ export function validateAdminPhoto(value: unknown): AdminPhoto {
   };
 }
 
+export function validateAdminAlbum(value: unknown): AdminAlbum {
+  const item = object(value, 'L’album');
+  knownFields(item, ['title']);
+  return { title: text(item.title, 'Le nom de l’album', 160) };
+}
+
+/** Album names still link legacy media; spelling variants must not create new albums. */
+export function adminAlbumKey(title: string): string {
+  return title.trim().replace(/\s+/gu, ' ').normalize('NFC').toLocaleLowerCase('fr');
+}
+
+export function getAdminAlbums(snapshot: Pick<AdminSnapshot, 'photos'> & Partial<Pick<AdminSnapshot, 'albums'>>): AdminAlbumGroup[] {
+  const groups = new Map<string, AdminAlbumGroup>();
+  for (const record of snapshot.albums || []) {
+    const key = adminAlbumKey(record.data.title);
+    if (!groups.has(key)) groups.set(key, { title: record.data.title, record, photos: [] });
+  }
+  for (const photo of snapshot.photos) {
+    const title = photo.data.album.trim();
+    const key = adminAlbumKey(title);
+    let group = groups.get(key);
+    if (!group) { group = { title, photos: [] }; groups.set(key, group); }
+    group.photos.push(photo);
+  }
+  return [...groups.values()].sort((a, b) => a.title.localeCompare(b.title, 'fr'));
+}
+
+export function contentPath(collection: 'news' | 'photos' | 'albums' | 'documents', id: string): string {
+  const path = `github-pages/content/${collection}/${id}.json`;
+  contentKind(path);
+  return path;
+}
+
 function isPublicPdfPath(path: string): boolean { return /^\/(?:documents\/fichiers|media\/archive)\/[A-Za-z0-9][A-Za-z0-9_-]*\.pdf$/.test(path) && path.slice(path.lastIndexOf('/') + 1).length <= 180; }
-type ContentKind = 'settings' | 'news' | 'photos' | 'documents' | 'image' | 'pdf';
+type ContentKind = 'settings' | 'news' | 'photos' | 'albums' | 'documents' | 'image' | 'pdf';
 function contentKind(path: string): ContentKind {
   if (path === ADMIN_SETTINGS_PATH) return 'settings';
-  const collection = /^github-pages\/content\/(news|photos|documents)\/([^/]+)\.json$/.exec(path);
+  const collection = /^github-pages\/content\/(news|photos|albums|documents)\/([^/]+)\.json$/.exec(path);
   if (collection?.[1] === 'documents' && !/^[A-Za-z0-9][A-Za-z0-9_-]{0,159}$/.test(collection[2])) return invalid('Le nom du document public contient des caractères non autorisés.');
-  if (collection && safeId.test(collection[2]) && collection[2] !== '.' && collection[2] !== '..') return collection[1] as 'news' | 'photos' | 'documents';
+  if (collection && safeId.test(collection[2]) && collection[2] !== '.' && collection[2] !== '..') return collection[1] as 'news' | 'photos' | 'albums' | 'documents';
   if (path.startsWith('public/images/publications/') && isPublicRasterPath(path.slice('public'.length))) return 'image';
   if (path.startsWith('public/documents/fichiers/') && isPublicPdfPath(path.slice('public'.length))) return 'pdf';
   return invalid('Ce fichier ne fait pas partie des contenus modifiables du site.');
@@ -187,7 +223,7 @@ function validateRaster(bytes: Uint8Array, path: string) {
 
 interface GitTreeItem { path: string; sha: string; type: string; mode: string; size?: number }
 interface GitState { headSha: string; treeSha: string; entries: GitTreeItem[]; fileShas: Record<string, string> }
-interface PreparedChange extends AdminChange { kind: ContentKind; parsed?: PublicSiteSettings | AdminNews | AdminPhoto | PublicDocument }
+interface PreparedChange extends AdminChange { kind: ContentKind; parsed?: PublicSiteSettings | AdminNews | AdminPhoto | AdminAlbum | PublicDocument }
 
 export class GitHubAdminClient {
   #token: string;
@@ -299,8 +335,9 @@ export class GitHubAdminClient {
     const settings = validateSiteSettings(await this.#json(settingsFile.sha));
     const news: ManagedRecord<AdminNews>[] = [];
     const photos: ManagedRecord<AdminPhoto>[] = [];
+    const albums: ManagedRecord<AdminAlbum>[] = [];
     const documents: ManagedRecord<PublicDocument>[] = [];
-    const collections = state.entries.filter(entry => /^github-pages\/content\/(?:news|photos|documents)\/[^/]+\.json$/.test(entry.path));
+    const collections = state.entries.filter(entry => /^github-pages\/content\/(?:news|photos|albums|documents)\/[^/]+\.json$/.test(entry.path));
     // Small bounded batches avoid flooding the API as the collection grows.
     for (let offset = 0; offset < collections.length; offset += 6) {
       await Promise.all(collections.slice(offset, offset + 6).map(async entry => {
@@ -310,15 +347,17 @@ export class GitHubAdminClient {
         const raw = await this.#json(entry.sha);
         if (kind === 'news') news.push({ id, path: entry.path, sha: entry.sha, data: validateAdminNews(raw) });
         if (kind === 'photos') photos.push({ id, path: entry.path, sha: entry.sha, data: validateAdminPhoto(raw) });
+        if (kind === 'albums') albums.push({ id, path: entry.path, sha: entry.sha, data: validateAdminAlbum(raw) });
         if (kind === 'documents') documents.push({ id, path: entry.path, sha: entry.sha, data: validatePublicDocument(raw) });
       }));
     }
     news.sort((a, b) => b.data.date.localeCompare(a.data.date) || a.id.localeCompare(b.id));
     photos.sort((a, b) => a.data.order - b.data.order || b.data.date.localeCompare(a.data.date) || a.id.localeCompare(b.id));
+    albums.sort((a, b) => a.data.title.localeCompare(b.data.title, 'fr') || a.id.localeCompare(b.id));
     const media = state.entries.filter(entry => entry.mode === '100644' && entry.path.startsWith('public/') && isPublicRasterPath(entry.path.slice('public'.length))).map(entry => ({ path: entry.path.slice('public'.length), repoPath: entry.path, sha: entry.sha, name: entry.path.slice(entry.path.lastIndexOf('/') + 1), size: entry.size }));
     documents.sort((a, b) => a.data.order - b.data.order || a.data.title.localeCompare(b.data.title, 'fr'));
     const documentFiles = state.entries.filter(entry => entry.mode === '100644' && entry.path.startsWith('public/') && isPublicPdfPath(entry.path.slice(6))).map(entry => ({ path: entry.path.slice(6), repoPath: entry.path, sha: entry.sha, name: entry.path.slice(entry.path.lastIndexOf('/') + 1), size: entry.size }));
-    return { ...state, settings, settingsSha: settingsFile.sha, news, photos, media, documents, documentFiles };
+    return { ...state, settings, settingsSha: settingsFile.sha, news, photos, albums, media, documents, documentFiles };
   }
 
   async commit(changes: AdminChange[], message: string, snapshot: AdminSnapshot): Promise<{ sha: string; url: string }> {
@@ -351,7 +390,7 @@ export class GitHubAdminClient {
         if (change.encoding && change.encoding !== 'utf-8') invalid('Les textes doivent être encodés en UTF‑8.');
         if (new TextEncoder().encode(change.content).byteLength > MAX_JSON_BYTES) invalid('Ce contenu dépasse la limite de 512 Kio.');
         const raw = parseJson(change.content, 'Le contenu');
-        const parsed = kind === 'settings' ? validateSiteSettings(raw) : kind === 'news' ? validateAdminNews(raw) : kind === 'documents' ? validatePublicDocument(raw) : validateAdminPhoto(raw);
+        const parsed = kind === 'settings' ? validateSiteSettings(raw) : kind === 'news' ? validateAdminNews(raw) : kind === 'documents' ? validatePublicDocument(raw) : kind === 'albums' ? validateAdminAlbum(raw) : validateAdminPhoto(raw);
         const content = JSON.stringify(parsed, null, 2) + '\n';
         const length = new TextEncoder().encode(content).byteLength;
         if (length > MAX_JSON_BYTES) invalid('Ce contenu dépasse la limite de 512 Kio.');
@@ -365,6 +404,79 @@ export class GitHubAdminClient {
         if (change.content === null && !current.fileShas[change.path]) invalid('Ce contenu a déjà été supprimé.');
         const existing = current.entries.find(entry => entry.path === change.path);
         if (existing && existing.mode !== '100644') invalid('Ce chemin ne désigne pas un fichier ordinaire modifiable.');
+      }
+      for (const change of prepared.filter(item => item.kind === 'photos' && item.parsed)) {
+        const key = adminAlbumKey((change.parsed as AdminPhoto).album);
+        const album = (snapshot.albums || []).find(record => adminAlbumKey(record.data.title) === key);
+        if (album && current.fileShas[album.path] !== album.sha) {
+          throw new GitHubAdminError('conflict', 'Cet album a changé ailleurs. Rechargez les contenus avant d’y ajouter ou modifier un média.');
+        }
+      }
+      if (prepared.some(change => change.kind === 'albums')) {
+        const latest = await this.#snapshot(current);
+        const finalAlbums = new Map(latest.albums.map(record => [record.path, record.data]));
+        const finalPhotos = new Map(latest.photos.map(record => [record.path, record.data]));
+        for (const change of prepared) {
+          if (change.kind === 'albums') {
+            if (change.content === null) finalAlbums.delete(change.path);
+            else finalAlbums.set(change.path, change.parsed as AdminAlbum);
+          }
+          if (change.kind === 'photos') {
+            if (change.content === null) finalPhotos.delete(change.path);
+            else finalPhotos.set(change.path, change.parsed as AdminPhoto);
+          }
+        }
+        const names = new Set<string>();
+        for (const album of finalAlbums.values()) {
+          const key = adminAlbumKey(album.title);
+          if (names.has(key)) invalid('Un album porte déjà ce nom. Ouvrez cet album pour y ajouter des photos ou des vidéos.');
+          names.add(key);
+        }
+        const groupsToCheck = new Set<string>();
+        const renameTargets = new Set<string>();
+        const changedAlbumNames = new Set(prepared.filter(change => change.kind === 'albums' && change.parsed).map(change => adminAlbumKey((change.parsed as AdminAlbum).title)));
+        for (const change of prepared) {
+          if (change.kind === 'albums') {
+            const before = latest.albums.find(record => record.path === change.path);
+            if (before) {
+              const oldKey = adminAlbumKey(before.data.title);
+              groupsToCheck.add(oldKey);
+              if (change.parsed && adminAlbumKey((change.parsed as AdminAlbum).title) !== oldKey) renameTargets.add(adminAlbumKey((change.parsed as AdminAlbum).title));
+            }
+          }
+          if (change.kind === 'photos' && change.parsed) {
+            const before = latest.photos.find(record => record.path === change.path);
+            const nextKey = adminAlbumKey((change.parsed as AdminPhoto).album);
+            if (before && adminAlbumKey(before.data.album) !== nextKey) {
+              const oldKey = adminAlbumKey(before.data.album);
+              groupsToCheck.add(oldKey);
+              // Keeping the source catalogue means a deliberate media move,
+              // including when both legacy albums are adopted in this batch.
+              if (oldKey && changedAlbumNames.has(nextKey) && !names.has(oldKey)) renameTargets.add(nextKey);
+            }
+          }
+        }
+        for (const key of renameTargets) {
+          if (latest.photos.some(record => adminAlbumKey(record.data.album) === key)) invalid('Un autre album utilise déjà ce nom. Choisissez un nom différent pour ne pas fusionner ses photos ou vidéos.');
+        }
+        // A newly added media file is not in the rename batch. Compare the whole
+        // affected group before writing, including legacy albums without a record.
+        for (const key of groupsToCheck) {
+          const previousPhotos = new Map(snapshot.photos.filter(record => adminAlbumKey(record.data.album) === key).map(record => [record.path, record.sha]));
+          const currentPhotos = latest.photos.filter(record => adminAlbumKey(record.data.album) === key);
+          if (previousPhotos.size !== currentPhotos.length || currentPhotos.some(record => previousPhotos.get(record.path) !== record.sha)) {
+            throw new GitHubAdminError('conflict', 'Les médias de cet album ont changé ailleurs. Rechargez les contenus avant de renommer ou supprimer l’album.');
+          }
+        }
+        for (const change of prepared.filter(item => item.kind === 'albums')) {
+          const before = latest.albums.find(record => record.path === change.path);
+          if (!before) continue;
+          const oldKey = adminAlbumKey(before.data.title);
+          const renamed = change.content !== null && adminAlbumKey((change.parsed as AdminAlbum).title) !== oldKey;
+          if ((change.content === null || renamed) && [...finalPhotos.values()].some(photo => adminAlbumKey(photo.album) === oldKey)) {
+            invalid(change.content === null ? 'Cet album contient encore des photos ou des vidéos.' : 'Renommez l’album et toutes ses fiches photo ou vidéo dans le même enregistrement.');
+          }
+        }
       }
       const availableImages = new Set(current.entries.filter(entry => entry.mode === '100644' && entry.path.startsWith('public/') && isPublicRasterPath(entry.path.slice(6))).map(entry => entry.path.slice(6)));
       for (const change of prepared.filter(item => item.kind === 'image')) {
@@ -383,10 +495,10 @@ export class GitHubAdminClient {
           if (!current.entries.some(entry => entry.path === `public/content/entries/${id}.json` && entry.mode === '100644')) invalid('La page des archives choisie est introuvable.');
         }
       };
-      const checkReferences = (kind: ContentKind, parsed: PublicSiteSettings | AdminNews | AdminPhoto | PublicDocument) => {
+      const checkReferences = (kind: ContentKind, parsed: PublicSiteSettings | AdminNews | AdminPhoto | AdminAlbum | PublicDocument) => {
         if (kind === 'settings') { const settings = parsed as PublicSiteSettings; checkImage(settings.season.calendarImage); settings.featuredNews.forEach(item => checkImage(item.image)); }
         else if (kind === 'documents') checkDocument(parsed as PublicDocument);
-        else checkImage((parsed as AdminNews | AdminPhoto).image);
+        else if (kind === 'news' || kind === 'photos') checkImage((parsed as AdminNews | AdminPhoto).image);
       };
       for (const change of prepared) if (change.parsed) checkReferences(change.kind, change.parsed);
       if (prepared.some(change => change.kind === 'image' && change.content === null)) {
