@@ -6,7 +6,6 @@ import './archives.css';
 import { localSitePath, mediaUrl, siteUrl } from '../../lib/site-delivery';
 
 import { PublicHeader, PublicFooter } from "../site/PublicLayout";
-import PublishedAlbums from "../site/PublishedAlbums";
 import "../site/apnea-home.css";
 
 export type ArchiveKind = 'article' | 'page' | 'album';
@@ -447,7 +446,6 @@ export default function ArchiveHub({ initialId }: { initialId?: string }) {
       {!entryId ? <>
         <section className="archive-hero"><div className="archive-container"><div className="archive-hero-copy"><div className="archive-eyebrow"><Waves size={20}/> LES ARCHIVES DU CLUB</div><h1>La mémoire<br/><span>de nos immersions.</span></h1><p>Un carnet que l’on feuillette au fil des années.<br className="archive-desktop-break"/> Retrouvez les récits, les albums et les documents des Hippocampes.</p></div><div className="archive-hero-summary"><BookOpen size={32}/><p>Nos souvenirs,<br/><strong>à portée de main.</strong></p>{index && <span>{plural(index.stats?.articles ?? entries.filter(item => item.kind === 'article').length, 'article')} · {plural(index.stats?.albums ?? entries.filter(item => item.kind === 'album').length, 'album')}</span>}</div></div></section>
         <section className="archive-container archive-catalogue" aria-label="Rechercher dans le carnet">
-          {(filters.type === 'all' || filters.type === 'album') && !filters.q && !filters.year && !filters.category && filters.page === 1 && <div className="site-page apnea-published-albums"><PublishedAlbums/></div>}
           {index?.coverage?.complete !== true && <aside className="archive-collection-note"><Info size={18}/><p>Cette collection réunit les contenus déjà repris du blog. D’autres archives restent consultables sur le <a href="https://les-hippocampes-du-robec.over-blog.com/" target="_blank" rel="noopener noreferrer">blog d’origine</a>.</p></aside>}
           <div className="archive-search"><Search size={22}/><label htmlFor="archive-search" className="archive-sr-only">Rechercher dans les titres et les textes</label><input id="archive-search" type="search" value={filters.q} onChange={event => updateFilters({ q: event.target.value }, true)} placeholder="Un voyage, une sortie, un document…" autoComplete="off"/><span className="archive-search-hint">Rechercher dans le carnet</span></div>
           <div className="archive-kind-tabs" role="group" aria-label="Type de contenu">{KINDS.map(kind => <button key={kind.value} className={filters.type === kind.value ? 'is-active' : ''} onClick={() => updateFilters({ type: kind.value })} aria-pressed={filters.type === kind.value}><kind.icon size={18}/>{kind.label}<span>{kind.value === 'all' ? entries.length : entries.filter(item => item.kind === kind.value).length}</span></button>)}</div>
