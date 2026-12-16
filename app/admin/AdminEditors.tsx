@@ -1,8 +1,9 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { Eye, FilePenLine, ImagePlus, Plus, Trash2 } from 'lucide-react';
+import { ExternalLink, Eye, FilePenLine, ImagePlus, Plus, Trash2, Video } from 'lucide-react';
 import type { AdminMedia, AdminNews, AdminPhoto } from '../../lib/github-admin';
 import type { PublicEvent, PublicSiteSettings } from '../../lib/public-site-content';
 import { mediaUrl } from '../../lib/site-delivery';
+import { parsePublicVideoUrl } from '../../lib/public-video.mjs';
 
 type EditorProps<T> = { value: T; onChange: (value: T) => void };
 type ImageEditorProps<T> = EditorProps<T> & { media: AdminMedia[]; onPickImage?: () => void };
@@ -27,7 +28,7 @@ function ImageField({ value, onChange, media = [], label = 'Photo', required = f
   const source = imageSource(value);
   const hasCurrent = media.some(item => item.path === value);
   return <section className="adm-section">
-    <Field label={label} hint="Choisissez une image de la photothèque ou renseignez son adresse.">
+    <Field label={label} hint={localOnly ? 'Choisissez une image de la photothèque du site.' : 'Choisissez une image de la photothèque ou renseignez son adresse.'}>
       <select value={value} onChange={event => onChange(event.target.value)} required={required}>
         <option value="">{required ? 'Choisir une photo' : 'Sans photo'}</option>
         {!!value && !hasCurrent && <option value={value}>Image actuelle</option>}
@@ -36,7 +37,7 @@ function ImageField({ value, onChange, media = [], label = 'Photo', required = f
     </Field>
     {source && <div className="adm-image-preview"><img src={source} alt="Aperçu de l’image sélectionnée" style={{ display: 'block', width: '100%', maxWidth: 320, maxHeight: 200, objectFit: 'contain', borderRadius: 10 }} /></div>}
     {onPickImage && <button className="adm-btn adm-btn-subtle" type="button" onClick={onPickImage}><ImagePlus size={17} />Choisir dans la photothèque</button>}
-    <details className="adm-form-note"><summary>Utiliser une adresse d’image</summary>
+    <details className="adm-form-note"><summary>{localOnly ? 'Utiliser un chemin d’image' : 'Utiliser une adresse d’image'}</summary>
       <Field label="Adresse de l’image" hint={localOnly ? 'Le chemin d’une image déjà présente dans la bibliothèque du site.' : 'Un chemin du site (/images/…) ou une adresse HTTPS.'}><input value={value} maxLength={2000} placeholder="/images/publications/photo.jpg" onChange={event => onChange(event.target.value)} /></Field>
     </details>
   </section>;
@@ -82,19 +83,38 @@ export function NewsEditor({ value, onChange, media, onPickImage }: ImageEditorP
 
 export function PhotoEditor({ value, onChange, media, onPickImage }: ImageEditorProps<AdminPhoto>) {
   const set = <K extends keyof AdminPhoto>(key: K, next: AdminPhoto[K]) => onChange({ ...value, [key]: next });
+  const isVideo = value.kind === 'video';
+  const videoHelpId = useId();
+  let video: ReturnType<typeof parsePublicVideoUrl> | null = null;
+  let videoError = '';
+  if (isVideo && value.videoUrl?.trim()) {
+    try { video = parsePublicVideoUrl(value.videoUrl); }
+    catch (error) { videoError = error instanceof Error ? error.message : 'Vérifiez le lien de la vidéo.'; }
+  }
+  const videoProvider = video?.provider === 'youtube' ? 'YouTube' : video?.provider === 'vimeo' ? 'Vimeo' : video?.provider === 'file' ? 'Fichier vidéo' : 'Lien externe';
   return <div className="adm-editor-content">
-    <ImageField value={value.image} media={media} onChange={image => set('image', image)} required localOnly onPickImage={onPickImage} />
     <section className="adm-section">
-      <Field label="Titre de la photo"><input value={value.title} required maxLength={220} onChange={event => set('title', event.target.value)} /></Field>
-      <Field label="Description de l’image" hint="Décrivez ce que l’on voit, pour les personnes qui utilisent un lecteur d’écran."><input value={value.alt} required maxLength={500} placeholder="Les membres du club au bord du bassin" onChange={event => set('alt', event.target.value)} /></Field>
+      <Field label="Type de média"><select value={isVideo ? 'video' : 'photo'} onChange={event => onChange({ ...value, kind: event.target.value as 'photo' | 'video', videoUrl: event.target.value === 'video' ? value.videoUrl || '' : '' })}><option value="photo">Photo</option><option value="video">Vidéo</option></select></Field>
+      <Field label={isVideo ? 'Titre de la vidéo' : 'Titre de la photo'}><input value={value.title} required maxLength={220} onChange={event => set('title', event.target.value)} /></Field>
+      {isVideo && <>
+        <Field label="Lien de la vidéo" hint="Un lien YouTube, Vimeo, un fichier MP4 / WebM en HTTPS ou une page vidéo publique."><input type="url" inputMode="url" value={value.videoUrl || ''} required maxLength={8192} placeholder="https://…" aria-invalid={!!videoError} aria-describedby={videoHelpId} onChange={event => set('videoUrl', event.target.value)} /></Field>
+        <div id={videoHelpId} className={videoError ? 'adm-media-link-error' : 'adm-media-link-info'}>
+          {videoError || (video ? <><span><Video size={17}/>{videoProvider}</span><a href={video.url} target="_blank" rel="noopener noreferrer">Vérifier la vidéo <ExternalLink size={14}/></a></> : <p>La vidéo reste hébergée sur sa plateforme. Seuls son lien et sa présentation sont enregistrés avec l’album.</p>)}
+        </div>
+      </>}
+    </section>
+    <ImageField label={isVideo ? 'Image de couverture — facultatif' : 'Photo'} value={value.image} media={media} onChange={image => set('image', image)} required={!isVideo} localOnly onPickImage={onPickImage} />
+    <section className="adm-section">
+      {isVideo && !value.image && <p className="adm-form-note">Sans couverture, une vignette vidéo sera affichée dans la galerie.</p>}
+      {(!isVideo || value.image) && <Field label={isVideo ? 'Description de la couverture' : 'Description de l’image'} hint="Décrivez ce que l’on voit, pour les personnes qui utilisent un lecteur d’écran."><input value={value.alt} required maxLength={500} placeholder="Les membres du club au bord du bassin" onChange={event => set('alt', event.target.value)} /></Field>}
       <div className="adm-grid-two">
-        <Field label="Album" hint="Le même nom regroupe les photos d’une sortie."><input value={value.album} required maxLength={160} placeholder="Sortie à Conflans" onChange={event => set('album', event.target.value)} /></Field>
-        <Field label="Date de la photo — facultatif"><input type="date" value={value.date} onChange={event => set('date', event.target.value)} /></Field>
+        <Field label="Album" hint="Le même nom regroupe les photos et vidéos d’une sortie."><input value={value.album} required maxLength={160} placeholder="Sortie à Conflans" onChange={event => set('album', event.target.value)} /></Field>
+        <Field label="Date de la prise de vue — facultatif"><input type="date" value={value.date} onChange={event => set('date', event.target.value)} /></Field>
       </div>
       <Field label="Légende — facultatif"><textarea value={value.description} rows={3} maxLength={2000} onChange={event => set('description', event.target.value)} /></Field>
       <div className="adm-grid-two">
-        <Field label="Crédit photo — facultatif"><input value={value.credit || ''} maxLength={200} placeholder="Nom du photographe" onChange={event => set('credit', event.target.value)} /></Field>
-        <Field label="Ordre dans l’album" hint="Les petits nombres apparaissent en premier."><input type="number" value={value.order} min={0} step={1} onChange={event => set('order', Number(event.target.value))} /></Field>
+        <Field label="Crédit — facultatif"><input value={value.credit || ''} maxLength={200} placeholder={isVideo ? 'Nom de l’auteur de la vidéo' : 'Nom du photographe'} onChange={event => set('credit', event.target.value)} /></Field>
+        <Field label="Ordre dans l’album" hint="Les petits nombres apparaissent en premier."><input type="number" value={value.order} min={0} max={1000000} step={1} onChange={event => set('order', Number(event.target.value))} /></Field>
       </div>
     </section>
   </div>;
