@@ -6,9 +6,9 @@ Le bouton **Administration** ouvre [l’espace d’administration du club](https
 
 Le lien **Voir le site** reste accessible et ouvre toujours [le site public](https://leshippocampesdurobec.github.io/).
 
-## Se connecter pour enregistrer
+## Accès réservé aux administrateurs
 
-La consultation des contenus publics ne demande aucune connexion. Les données affichées au chargement correspondent à la dernière version publiée. Pour enregistrer directement depuis cette administration, utiliser un **jeton personnel GitHub à permissions fines** (*fine-grained personal access token*) :
+L’espace affiche seulement un écran de connexion avant autorisation. Le tableau de bord, les formulaires et les données ne sont chargés qu’après vérification de l’identité GitHub et de l’accès administrateur aux **deux dépôts du club**. Un éditeur du dépôt public seul, un adhérent ordinaire, un membre Cordir ou un entraîneur ne peut pas ouvrir l’espace. Pour le compte propriétaire, utiliser un **jeton personnel GitHub à permissions fines** (*fine-grained personal access token*) :
 
 1. Se connecter à GitHub avec le compte du club **Leshippocampesdurobec**.
 2. Dans les paramètres GitHub, ouvrir **Developer settings → Personal access tokens → Fine-grained tokens**.
@@ -22,9 +22,9 @@ Ne pas placer le jeton dans une URL, un article ou un fichier du dépôt. Pour l
 
 ## Comptes des responsables invités
 
-Chaque responsable utilise son propre compte GitHub. Une fonction associative renseignée dans une fiche adhérent ne donne **aucun droit technique**. Le propriétaire choisit les autorisations dans **Accès et droits** ; la personne doit accepter l’invitation GitHub.
+Chaque responsable utilise son propre compte GitHub. Une fonction associative renseignée dans une fiche adhérent ne donne **aucun droit technique**. Le propriétaire désigne un administrateur dans **Accès et droits** en autorisant les deux dépôts ; la personne doit accepter les deux invitations GitHub.
 
-GitHub ne permet pas à un collaborateur d’utiliser un jeton à accès fin sur un dépôt personnel appartenant à un autre utilisateur. Pour les formulaires intégrés, le collaborateur utilise un jeton classique : `public_repo` pour le site public seul, `repo` pour les dossiers privés. Ce dernier périmètre peut aussi couvrir ses autres dépôts privés. La clé n’est jamais conservée durablement par le site ; utiliser une durée courte et la révoquer après usage. Le propriétaire peut conserver un jeton à accès fin limité aux dépôts du club.
+GitHub ne permet pas à un collaborateur d’utiliser un jeton à accès fin sur un dépôt personnel appartenant à un autre utilisateur. Pour les formulaires intégrés, le collaborateur utilise un jeton classique avec la portée `repo`, les deux dépôts étant nécessaires. Ce dernier périmètre peut aussi couvrir ses autres dépôts privés. La clé n’est jamais conservée durablement par le site ; utiliser une durée courte et la révoquer après usage. Le propriétaire peut conserver un jeton à accès fin limité aux dépôts du club.
 
 ## Adhérents
 
@@ -68,14 +68,14 @@ Le rattachement à un adhérent sert au classement : il ne crée pas un accès p
 
 Cette rubrique est réservée au propriétaire **Leshippocampesdurobec**. Elle vérifie le compte GitHub du destinataire, affiche les accès et invitations existants et permet d’inviter un responsable ou de retirer un accès après confirmation.
 
-Les deux périmètres correspondent aux permissions **réelles** de GitHub :
+Les deux périmètres sont nécessaires pour ouvrir l’interface et correspondent aux permissions **réelles** de GitHub :
 
 - **Site et code** : écriture dans `Leshippocampesdurobec/leshippocampesdurobec.github.io`, y compris les contenus, les fichiers sources et le logiciel d’administration. Réserver cet accès à une personne de confiance, car elle peut modifier le code utilisé par les autres responsables.
 - **Dossiers privés** : lecture et écriture dans `Leshippocampesdurobec/Hippocampes-prive`, comprenant tous les adhérents, les documents et leur historique.
 
 Un compte personnel GitHub distingue propriétaire et collaborateurs. Cette architecture ne fournit pas de rôle « actualités seulement », de lecture seule du dépôt privé ou de restriction par adhérent. Les rôles fins et les comptes autonomes des adhérents nécessitent une autre couche d’authentification et de permissions. Ajouter un accès à chacun des deux dépôts est une opération distincte ; l’interface indique les éventuels résultats partiels.
 
-Aucune invitation n’est envoyée automatiquement lors de la création d’une fiche, et aucun nouvel accès n’a été attribué pendant cette mise à jour.
+Aucune invitation n’est envoyée automatiquement lors de la création d’une fiche. Retirer un des deux accès bloque l’administration ; pour révoquer entièrement les droits GitHub d’un ancien administrateur, retirer ses accès aux deux dépôts.
 
 ## Actualités et récits à la une
 
@@ -87,6 +87,9 @@ Les nouvelles actualités sont enregistrées dans `github-pages/content/news/`. 
 
 ## Photos et albums
 
+La rubrique ouvre la galerie **Photos & vidéos** publiée sur `/photos-videos/`. Les filtres par album et par type servent à retrouver les fiches. **Ajouter une vidéo** accepte un lien externe HTTPS (YouTube, Vimeo, MP4/WebM ou autre page), avec une couverture facultative. Le fichier vidéo reste chez son hébergeur. Les titres, légendes, albums et ordre restent modifiables depuis cette interface.
+
+
 La photothèque présente les images déjà conservées dans le site. Une image peut être choisie pour une actualité ou une publication photo. Pour organiser les nouvelles photos en albums, renseigner un titre, une description, une légende éventuelle et le même nom d’album pour les images d’une même sortie. Le champ d’ordre permet de classer les photos.
 
 Les nouveaux fichiers sont conservés dans `public/images/publications/`. Les formats **JPEG, PNG, WebP et GIF** sont acceptés, avec une limite de **5 Mio par image**. Cloudinary n’est pas nécessaire. Les fiches d’albums sont enregistrées dans `github-pages/content/photos/`.
@@ -94,6 +97,9 @@ Les nouveaux fichiers sont conservés dans `public/images/publications/`. Les fo
 Les photos historiques, leurs liens et les archives déjà importées restent conservés. Les archives servent de mémoire documentaire ; leur consultation n’implique pas que toutes leurs pages disposent du même formulaire d’édition que les nouvelles publications.
 
 ## Agenda et créneaux habituels
+
+Choisir **Public**, **Cordir** ou **Entraînement** avant d’ajouter un événement. Les événements Cordir et Entraînement sont enregistrés dans le dépôt privé. Leur consultation par les adhérents nécessite l’activation du service e-mail décrit dans le [guide des agendas privés](AGENDAS-PRIVES.md). Ce service est préparé et désactivé dans la configuration livrée.
+
 
 L’agenda permet de créer et modifier les rendez-vous de la saison :
 
