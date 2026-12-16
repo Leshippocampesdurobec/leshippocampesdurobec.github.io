@@ -1,6 +1,6 @@
 {
   "target": "GitHub Pages",
-  "published": true,
+  "published": false,
   "mediaIncluded": true,
   "backendIncluded": false,
   "sourceSiteIdentityIncluded": false,
@@ -11,25 +11,26 @@
   "cmsMediaBytes": 733064,
   "mediaMode": "local-temporary",
   "nextSteps": [
-    "Enregistrer les images locales et leur configuration dans le dépôt du club",
-    "Lancer et vérifier le déploiement GitHub Pages",
-    "Contrôler le site publié, ses images et les liens directs",
-    "Option ultérieure : migrer les médias choisis vers Cloudinary",
-    "Option ultérieure : configurer un domaine détenu par le club"
+    "Vérifier la disponibilité puis renommer le compte GitHub du club en Leshippocampesdurobec",
+    "Renommer le dépôt public en leshippocampesdurobec.github.io",
+    "Publier la version préparée et vérifier la réussite du travail deploy",
+    "Contrôler le site, ses médias et son administration à la nouvelle adresse",
+    "Vérifier les autorisations du dépôt privé sous le nouveau propriétaire"
   ],
-  "repository": "https://github.com/Durstyone/Hippocampes",
+  "repository": "https://github.com/Leshippocampesdurobec/leshippocampesdurobec.github.io",
   "repositoryVisibility": "public",
   "pagesSource": "GitHub Actions",
   "localNewsMediaFiles": 7,
   "externalMediaFiles": 0,
   "mediaPolicy": "Les 123 images récupérées sont provisoirement hébergées sur GitHub Pages, dont les 7 fichiers des actualités. Quatre copies du calendrier et des visuels d’accueil sont disponibles dans la bibliothèque Pages CMS. Cloudinary reste facultatif pour une migration ultérieure. Les vidéos restent externes.",
-  "siteUrl": "https://durstyone.github.io/Hippocampes/",
+  "siteUrl": "https://leshippocampesdurobec.github.io/",
   "administration": {
-    "publicContentEditor": "Pages CMS",
-    "editorAuthorization": "authorized",
+    "publicContentEditor": "Administration intégrée et Pages CMS",
+    "editorAuthorization": "to-verify-after-rename",
     "editorActivatedOn": "2026-11-28",
-    "editorUrl": "https://app.pagescms.org/durstyone/hippocampes/main/file/site",
-    "clubPortal": "https://hippocampes-du-robec.espace-de-tr-9010.chatgpt.site/club",
-    "privateBackendIncluded": false
+    "editorUrl": "https://app.pagescms.org/leshippocampesdurobec/leshippocampesdurobec.github.io/main/file/site",
+    "clubPortal": "https://leshippocampesdurobec.github.io/admin/",
+    "privateBackendIncluded": false,
+    "privateRepository": "Leshippocampesdurobec/Hippocampes-prive"
   }
 }
