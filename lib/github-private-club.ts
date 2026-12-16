@@ -1,11 +1,16 @@
 /** Private club data never belongs in the public website repository or export. */
-export const PRIVATE_CLUB_REPOSITORY = 'Durstyone/Hippocampes-prive';
+export const PRIVATE_CLUB_REPOSITORY = 'Leshippocampesdurobec/Hippocampes-prive';
 export const PRIVATE_CLUB_BRANCH = 'main';
 export const PRIVATE_CLUB_MAX_FILE_BYTES = 5 * 1024 * 1024;
 export const PRIVATE_CLUB_MEMBERS_PATH = 'club/members.json';
 export const PRIVATE_CLUB_DOCUMENTS_PATH = 'club/documents.json';
+export const PRIVATE_CLUB_DIPLOMAS_PATH = 'club/diplomas.json';
+export const PRIVATE_CLUB_MAX_IMPORT_BYTES = 2 * 1024 * 1024;
 const MAX_REGISTER_BYTES = 1024 * 1024;
 const MAX_RECORDS = 2000;
+const MAX_DIPLOMAS = 500;
+const REGISTER_PATHS = { members: PRIVATE_CLUB_MEMBERS_PATH, documents: PRIVATE_CLUB_DOCUMENTS_PATH, diplomas: PRIVATE_CLUB_DIPLOMAS_PATH };
+type Register = keyof typeof REGISTER_PATHS;
 const API = 'https://api.github.com';
 const REPO = `/repos/${PRIVATE_CLUB_REPOSITORY}`;
 const SHA = /^[a-f0-9]{40}$/;
@@ -15,20 +20,30 @@ const MIME: Record<string, string> = { pdf: 'application/pdf', jpg: 'image/jpeg'
 
 export interface PrivateMember {
   id: string; firstName: string; lastName: string; email: string; phone: string;
+  salutation: string; birthDate: string; address: string; postalCode: string; city: string;
+  country: string; insurance: string; secondaryPhone: string; training: string[]; diplomaIds: string[];
   emergencyContact: string; level: string; role: 'member' | 'instructor' | 'treasurer' | 'admin';
   groups: string[]; caciExpiry: string; licenseExpiry: string; licenseNumber: string;
   status: 'pending' | 'active' | 'inactive'; season: string; membershipFormReceived: boolean;
   notes: string; archived: boolean; updatedAt: string;
+}
+export interface PrivateDiploma {
+  id: string; name: string; category: string; description: string; updatedAt: string;
 }
 export interface PrivateDocument {
   id: string; title: string; category: string; memberId: string; season: string; description: string;
   filePath: string; filename: string; mimeType: string; size: number; archived: boolean; updatedAt: string;
 }
 export interface PrivateClubSnapshot {
-  headSha: string; treeSha: string; members: PrivateMember[]; documents: PrivateDocument[];
+  headSha: string; treeSha: string; members: PrivateMember[]; documents: PrivateDocument[]; diplomas: PrivateDiploma[];
   fileShas: Record<string, string>;
 }
 export interface PrivateClubCommit { sha: string; url: string }
+export interface PrivateMemberImport { version: 1; members: PrivateMember[]; diplomas: PrivateDiploma[] }
+export interface PrivateMemberImportPreview { added: number; skipped: number; newDiplomas: number; matchedDiplomas: number }
+export interface PrivateClubImportResult extends PrivateClubCommit, PrivateMemberImportPreview { changed: boolean }
+export interface PrivateClubAssignmentResult extends PrivateClubCommit { changed: boolean; updatedMembers: number }
+export type DiplomaMatchMode = 'any' | 'all';
 export class PrivateClubError extends Error {
   readonly code: string;
   constructor(code: string, message: string) { super(message); this.name = 'PrivateClubError'; this.code = code; }
@@ -77,6 +92,11 @@ function timestamp(value: unknown): string {
   }
   return result;
 }
+function labels(value: unknown, label: string, maximum = 20): string[] {
+  const raw = value ?? [];
+  if (!Array.isArray(raw) || raw.length > maximum) invalid(`Ajoutez au maximum ${maximum} ${label}.`);
+  return [...new Set(raw.map(item => text(item, label, 80, false)))];
+}
 function sha(value: unknown): string {
   if (typeof value !== 'string' || !SHA.test(value)) throw new PrivateClubError('response', 'GitHub a renvoyé une version invalide. Rechargez les dossiers.');
   return value;
@@ -90,21 +110,32 @@ function checkedFilePath(value: unknown, documentId?: string): { path: string; e
 
 export function validatePrivateMember(value: unknown): PrivateMember {
   const item = object(value);
-  fields(item, ['id', 'firstName', 'lastName', 'email', 'phone', 'emergencyContact', 'level', 'role', 'groups', 'caciExpiry', 'licenseExpiry', 'licenseNumber', 'status', 'season', 'membershipFormReceived', 'notes', 'archived', 'updatedAt']);
+  fields(item, ['id', 'firstName', 'lastName', 'email', 'phone', 'salutation', 'birthDate', 'address', 'postalCode', 'city', 'country', 'insurance', 'secondaryPhone', 'training', 'diplomaIds', 'emergencyContact', 'level', 'role', 'groups', 'caciExpiry', 'licenseExpiry', 'licenseNumber', 'status', 'season', 'membershipFormReceived', 'notes', 'archived', 'updatedAt']);
   const email = text(item.email, 'L’adresse email', 254);
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(email)) invalid('L’adresse email est invalide.');
-  const rawGroups = item.groups ?? [];
-  if (!Array.isArray(rawGroups) || rawGroups.length > 20) invalid('Ajoutez au maximum 20 groupes.');
-  const groups = [...new Set(rawGroups.map(value => text(value, 'Le groupe', 80, false)))];
+  const groups = labels(item.groups, 'groupes');
+  const rawDiplomas = item.diplomaIds ?? [];
+  if (!Array.isArray(rawDiplomas) || rawDiplomas.length > 50) invalid('Attribuez au maximum 50 diplômes à un adhérent.');
+  const diplomaIds = [...new Set(rawDiplomas.map(value => id(value)))];
   return {
     id: id(item.id), firstName: text(item.firstName, 'Le prénom', 80, false), lastName: text(item.lastName, 'Le nom', 80, false),
     email, phone: text(item.phone, 'Le téléphone', 50), emergencyContact: text(item.emergencyContact, 'La personne à prévenir', 250),
+    salutation: text(item.salutation, 'La civilité', 40), birthDate: day(item.birthDate), address: text(item.address, 'L’adresse', 500),
+    postalCode: text(item.postalCode, 'Le code postal', 20), city: text(item.city, 'La ville', 120), country: text(item.country, 'Le pays', 80),
+    insurance: text(item.insurance, 'L’assurance', 200), secondaryPhone: text(item.secondaryPhone, 'Le téléphone secondaire', 50),
+    training: labels(item.training, 'préparations'), diplomaIds,
     level: text(item.level, 'Le niveau', 80), role: choice(item.role, ['member', 'instructor', 'treasurer', 'admin'], 'member'), groups,
     caciExpiry: day(item.caciExpiry), licenseExpiry: day(item.licenseExpiry), licenseNumber: text(item.licenseNumber, 'La licence', 80),
     status: choice(item.status, ['pending', 'active', 'inactive'], 'pending'), season: text(item.season, 'La saison', 40),
     membershipFormReceived: bool(item.membershipFormReceived), notes: text(item.notes, 'Les notes administratives', 4000),
     archived: bool(item.archived), updatedAt: timestamp(item.updatedAt),
   };
+}
+
+export function validatePrivateDiploma(value: unknown): PrivateDiploma {
+  const item = object(value);
+  fields(item, ['id', 'name', 'category', 'description', 'updatedAt']);
+  return { id: id(item.id), name: text(item.name, 'Le nom du diplôme', 120, false), category: text(item.category, 'La catégorie', 80), description: text(item.description, 'La description', 1000), updatedAt: timestamp(item.updatedAt) };
 }
 
 export function validatePrivateDocument(value: unknown): PrivateDocument {
@@ -127,6 +158,82 @@ function list<T extends { id: string }>(value: unknown, validate: (value: unknow
   const result = value.map(validate);
   if (new Set(result.map(item => item.id)).size !== result.length) invalid('Le registre contient des identifiants en double.');
   return result;
+}
+function normalizedName(value: string): string { return value.normalize('NFKD').replace(/\p{M}/gu, '').replace(/\s+/gu, ' ').trim().toLocaleLowerCase('fr-FR'); }
+function diplomaKey(value: PrivateDiploma): string { return `${normalizedName(value.category)}\u001f${normalizedName(value.name)}`; }
+function diplomaList(value: unknown): PrivateDiploma[] {
+  const result = list(value, validatePrivateDiploma);
+  if (result.length > MAX_DIPLOMAS) invalid('Le catalogue peut contenir au maximum 500 diplômes.');
+  if (new Set(result.map(diplomaKey)).size !== result.length) invalid('Un diplôme de cette catégorie existe déjà dans le catalogue.');
+  return result;
+}
+function validateDiplomaReferences(members: PrivateMember[], diplomas: PrivateDiploma[]) {
+  const ids = new Set(diplomas.map(diploma => diploma.id));
+  if (members.some(member => member.diplomaIds.some(diplomaId => !ids.has(diplomaId)))) invalid('Un diplôme attribué est absent du catalogue. Rechargez les dossiers avant d’enregistrer.');
+}
+
+/** No diploma is inferred from a role, a preparation, a legacy level or a certificate date. */
+export function matchesMemberDiplomas(member: Pick<PrivateMember, 'diplomaIds'>, selectedIds: string[], mode: DiplomaMatchMode = 'any'): boolean {
+  if (!Array.isArray(selectedIds) || !['any', 'all'].includes(mode)) invalid('Choisissez un filtre de diplômes valide.');
+  if (!selectedIds.length) return true;
+  const assigned = new Set(member.diplomaIds);
+  return mode === 'all' ? selectedIds.every(diplomaId => assigned.has(diplomaId)) : selectedIds.some(diplomaId => assigned.has(diplomaId));
+}
+
+export function validatePrivateMemberImport(value: unknown): PrivateMemberImport {
+  const raw = object(value);
+  fields(raw, ['version', 'members', 'diplomas']);
+  if (raw.version !== 1) invalid('Ce format d’import des adhérents n’est pas pris en charge.');
+  const members = list(raw.members, validatePrivateMember), diplomas = diplomaList(raw.diplomas);
+  validateDiplomaReferences(members, diplomas);
+  const result: PrivateMemberImport = { version: 1, members, diplomas };
+  if (new TextEncoder().encode(JSON.stringify(result)).byteLength > PRIVATE_CLUB_MAX_IMPORT_BYTES) invalid('Le fichier d’import dépasse 2 Mio.');
+  return result;
+}
+
+function memberIdentityKeys(member: PrivateMember): string[] {
+  const keys = [`id:${member.id}`];
+  const license = member.licenseNumber.replace(/\s+/gu, '').toLocaleUpperCase('fr-FR');
+  if (license) keys.push(`license:${license}`);
+  const name = `${normalizedName(member.lastName)}\u001f${normalizedName(member.firstName)}`;
+  if (member.birthDate) keys.push(`person:${name}\u001f${member.birthDate}`);
+  // Emails are not identities: relatives can share an address, including namesakes.
+  return keys;
+}
+
+function planMemberImport(payload: PrivateMemberImport, snapshot: Pick<PrivateClubSnapshot, 'members' | 'diplomas'>): { members: PrivateMember[]; diplomas: PrivateDiploma[]; preview: PrivateMemberImportPreview } {
+  const members = list(snapshot.members, validatePrivateMember), diplomas = diplomaList(snapshot.diplomas);
+  validateDiplomaReferences(members, diplomas);
+  const byId = new Map(diplomas.map(diploma => [diploma.id, diploma]));
+  const byName = new Map(diplomas.map(diploma => [diplomaKey(diploma), diploma]));
+  const remap = new Map<string, string>();
+  const preview: PrivateMemberImportPreview = { added: 0, skipped: 0, newDiplomas: 0, matchedDiplomas: 0 };
+  for (const diploma of payload.diplomas) {
+    const existing = byId.get(diploma.id) ?? byName.get(diplomaKey(diploma));
+    if (existing) { remap.set(diploma.id, existing.id); preview.matchedDiplomas++; }
+    else {
+      diplomas.push(diploma); byId.set(diploma.id, diploma); byName.set(diplomaKey(diploma), diploma);
+      remap.set(diploma.id, diploma.id); preview.newDiplomas++;
+    }
+  }
+  const identities = new Set(members.flatMap(memberIdentityKeys));
+  for (const member of payload.members) {
+    const keys = memberIdentityKeys(member);
+    if (keys.some(key => identities.has(key))) { preview.skipped++; continue; }
+    const diplomaIds = [...new Set(member.diplomaIds.map(diplomaId => {
+      const mapped = remap.get(diplomaId);
+      if (!mapped) invalid('Un diplôme de l’import est absent du catalogue fourni.');
+      return mapped;
+    }))];
+    members.push({ ...member, diplomaIds }); keys.forEach(key => identities.add(key)); preview.added++;
+  }
+  list(members, validatePrivateMember); diplomaList(diplomas); validateDiplomaReferences(members, diplomas);
+  return { members, diplomas, preview };
+}
+
+/** Additions only: existing dossiers and administrator edits are never overwritten by an import. */
+export function previewPrivateMemberImport(value: PrivateMemberImport, snapshot: Pick<PrivateClubSnapshot, 'members' | 'diplomas'>): PrivateMemberImportPreview {
+  return planMemberImport(validatePrivateMemberImport(value), snapshot).preview;
 }
 function decodeBase64(value: unknown, max: number): Uint8Array {
   if (typeof value !== 'string' || value.length > Math.ceil(max / 3) * 4 + Math.ceil(max / 40) + 8) invalid('Le fichier est trop volumineux ou invalide.');
@@ -218,8 +325,10 @@ export class GitHubPrivateClubClient {
     if (typeof repo.full_name !== 'string' || repo.full_name.toLowerCase() !== PRIVATE_CLUB_REPOSITORY.toLowerCase() || repo.private !== true || (repo.visibility !== undefined && repo.visibility !== 'private')) throw new PrivateClubError('privacy', 'L’accès est bloqué : le dépôt des adhérents doit être privé. Aucun dossier ne sera lu ou enregistré.');
     if (repo.has_pages === true) throw new PrivateClubError('privacy', 'Le dépôt privé ne doit pas publier de site GitHub Pages. Désactivez sa publication avant d’ouvrir les dossiers.');
     const owner = this.#login.toLowerCase() === PRIVATE_CLUB_REPOSITORY.split('/')[0].toLowerCase();
+    // On a personal repository, the authorized private collaborators are the club dossier
+    // administrators. A member's descriptive role never grants access to this repository.
     const canWrite = repo.permissions === undefined ? owner : object(repo.permissions).push === true;
-    if (!canWrite || repo.archived === true || repo.disabled === true) throw new PrivateClubError('permission', 'Ce compte ne dispose pas d’un accès d’écriture actif au dépôt privé.');
+    if (!canWrite || repo.archived === true || repo.disabled === true) throw new PrivateClubError('permission', 'Cet espace est réservé aux administrateurs disposant d’un accès d’écriture actif au dépôt privé.');
   }
   async #git(path: string, method = 'GET', body?: unknown) {
     // Check immediately before every content request, including each upload step.
@@ -252,7 +361,7 @@ export class GitHubPrivateClubClient {
       if (item.path.startsWith('club/') && (item.type !== 'blob' || item.mode !== '100644')) throw new PrivateClubError('response', 'Les liens et fichiers spéciaux sont interdits dans les dossiers privés.');
       if (item.type !== 'blob') continue;
       if (Object.hasOwn(fileShas, item.path)) throw new PrivateClubError('response', 'La liste des dossiers privés contient un doublon.');
-      if (item.path.startsWith('club/') && item.path !== PRIVATE_CLUB_MEMBERS_PATH && item.path !== PRIVATE_CLUB_DOCUMENTS_PATH) checkedFilePath(item.path);
+      if (item.path.startsWith('club/') && !Object.values(REGISTER_PATHS).includes(item.path)) checkedFilePath(item.path);
       const entry: TreeEntry = { path: item.path, sha: sha(item.sha), mode: item.mode };
       if (item.size !== undefined) {
         if (typeof item.size !== 'number' || !Number.isSafeInteger(item.size) || item.size < 0) throw new PrivateClubError('response', 'La taille d’un fichier privé est invalide.');
@@ -269,7 +378,7 @@ export class GitHubPrivateClubClient {
     if (bytes.byteLength !== blob.size) throw new PrivateClubError('response', 'Le fichier privé reçu est incomplet.');
     return bytes;
   }
-  async #register(state: GitState, path: string, key: 'members' | 'documents'): Promise<unknown[]> {
+  async #register(state: GitState, path: string, key: Register): Promise<unknown[]> {
     const entry = state.entries.find(item => item.path === path);
     if (!entry) return [];
     if (entry.mode !== '100644' || (entry.size !== undefined && entry.size > MAX_REGISTER_BYTES)) throw new PrivateClubError('response', 'Le registre privé est invalide ou trop volumineux.');
@@ -278,19 +387,21 @@ export class GitHubPrivateClubClient {
     try { raw = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); } catch { throw new PrivateClubError('response', 'Le registre privé ne contient pas un texte valide.'); }
     const value = object(raw);
     fields(value, ['version', key]);
-    if (value.version !== 1 || !Array.isArray(value[key])) throw new PrivateClubError('response', 'Le format du registre privé n’est pas pris en charge.');
+    if (!(value.version === 1 || key === 'members' && value.version === 2) || !Array.isArray(value[key])) throw new PrivateClubError('response', 'Le format du registre privé n’est pas pris en charge.');
     return value[key] as unknown[];
   }
   async #snapshot(state: GitState): Promise<PrivateClubSnapshot> {
     const members = list(await this.#register(state, PRIVATE_CLUB_MEMBERS_PATH, 'members'), validatePrivateMember);
     const documents = list(await this.#register(state, PRIVATE_CLUB_DOCUMENTS_PATH, 'documents'), validatePrivateDocument);
+    const diplomas = diplomaList(await this.#register(state, PRIVATE_CLUB_DIPLOMAS_PATH, 'diplomas'));
+    validateDiplomaReferences(members, diplomas);
     const memberIds = new Set(members.map(member => member.id));
     for (const document of documents) {
       if (document.memberId && !memberIds.has(document.memberId)) throw new PrivateClubError('response', 'Un document est rattaché à un adhérent absent du registre.');
       const entry = state.entries.find(item => item.path === document.filePath);
       if (!entry || entry.mode !== '100644' || (entry.size !== undefined && entry.size !== document.size)) throw new PrivateClubError('response', 'Le fichier d’un document est absent ou ne correspond pas à sa fiche.');
     }
-    return { headSha: state.headSha, treeSha: state.treeSha, fileShas: state.fileShas, members, documents };
+    return { headSha: state.headSha, treeSha: state.treeSha, fileShas: state.fileShas, members, documents, diplomas };
   }
   async load(): Promise<PrivateClubSnapshot> { return this.#snapshot(await this.#state()); }
   #expected(snapshot: PrivateClubSnapshot, current: GitState, path: string) {
@@ -298,22 +409,27 @@ export class GitHubPrivateClubClient {
     if (previous !== undefined) sha(previous);
     if ((previous ?? null) !== (current.fileShas[path] ?? null)) throw new PrivateClubError('conflict', 'Le dossier a été modifié depuis son ouverture. Rechargez les données avant d’enregistrer. Votre saisie reste ouverte.');
   }
-  #serialize(key: 'members' | 'documents', values: PrivateMember[] | PrivateDocument[]): string {
-    const content = JSON.stringify({ version: 1, [key]: values }, null, 2) + '\n';
+  #serialize(key: Register, values: PrivateMember[] | PrivateDocument[] | PrivateDiploma[]): string {
+    const content = JSON.stringify({ version: key === 'members' ? 2 : 1, [key]: values }, null, 2) + '\n';
     if (new TextEncoder().encode(content).byteLength > MAX_REGISTER_BYTES) invalid('Le registre dépasse 1 Mio. Réduisez les notes ou archivez les données dans un outil adapté.');
     return content;
   }
-  async #save(snapshot: PrivateClubSnapshot, register: 'members' | 'documents', prepare: (latest: PrivateClubSnapshot) => PendingFile[]): Promise<PrivateClubCommit> {
+  async #save(snapshot: PrivateClubSnapshot, registers: Register[], prepare: (latest: PrivateClubSnapshot) => PendingFile[], message?: string): Promise<PrivateClubCommit> {
     if (this.#saving) throw new PrivateClubError('busy', 'Un enregistrement privé est déjà en cours.');
     this.#saving = true;
     try {
       const state = await this.#state();
-      const registerPath = register === 'members' ? PRIVATE_CLUB_MEMBERS_PATH : PRIVATE_CLUB_DOCUMENTS_PATH;
-      this.#expected(snapshot, state, registerPath);
+      const registerPaths = registers.map(register => REGISTER_PATHS[register]);
+      for (const path of registerPaths) this.#expected(snapshot, state, path);
       const latest = await this.#snapshot(state);
       const pending = prepare(latest);
+      if (!pending.length) return { sha: state.headSha, url: `https://github.com/${PRIVATE_CLUB_REPOSITORY}/commit/${state.headSha}` };
+      if (new Set(pending.map(file => file.path)).size !== pending.length) invalid('Un fichier privé ne peut pas être enregistré deux fois dans la même opération.');
       for (const file of pending) {
-        if (file.path !== registerPath) { checkedFilePath(file.path); this.#expected(snapshot, state, file.path); }
+        if (!registerPaths.includes(file.path)) {
+          if (!registers.includes('documents')) invalid('Le chemin d’enregistrement privé est invalide.');
+          checkedFilePath(file.path); this.#expected(snapshot, state, file.path);
+        }
       }
       const treeEntries: Array<{ path: string; mode: string; type: string; content?: string; sha?: string }> = [];
       for (const file of pending) {
@@ -323,20 +439,28 @@ export class GitHubPrivateClubClient {
         } else treeEntries.push({ path: file.path, mode: '100644', type: 'blob', content: file.content });
       }
       const tree = await this.#git('/git/trees', 'POST', { base_tree: state.treeSha, tree: treeEntries });
-      const commit = await this.#git('/git/commits', 'POST', { message: register === 'members' ? 'Mettre à jour le registre des adhérents' : 'Mettre à jour les documents privés du club', tree: sha(tree.sha), parents: [state.headSha] });
+      const commitMessage = message ?? (registers[0] === 'members' ? 'Mettre à jour le registre des adhérents' : registers[0] === 'diplomas' ? 'Mettre à jour le catalogue des diplômes' : 'Mettre à jour les documents privés du club');
+      const commit = await this.#git('/git/commits', 'POST', { message: commitMessage, tree: sha(tree.sha), parents: [state.headSha] });
       const commitSha = sha(commit.sha);
       const ref = await this.#git(`/git/refs/heads/${PRIVATE_CLUB_BRANCH}`, 'PATCH', { sha: commitSha, force: false });
       if (sha(object(ref.object).sha) !== commitSha) throw new PrivateClubError('response', 'GitHub n’a pas confirmé la version enregistrée. Rechargez les données avant de réessayer.');
       return { sha: commitSha, url: `https://github.com/${PRIVATE_CLUB_REPOSITORY}/commit/${commitSha}` };
     } finally { this.#saving = false; }
   }
-  async saveMember(member: PrivateMember, snapshot: PrivateClubSnapshot): Promise<PrivateClubCommit> {
+  async saveMember(member: PrivateMember, snapshot: PrivateClubSnapshot, newDiplomas: PrivateDiploma[] = []): Promise<PrivateClubCommit> {
     const checked = validatePrivateMember(member);
-    return this.#save(snapshot, 'members', latest => {
-      const next = { ...checked, updatedAt: new Date().toISOString() };
+    const additions = diplomaList(newDiplomas);
+    return this.#save(snapshot, ['members', 'diplomas'], latest => {
+      const updatedAt = new Date().toISOString();
+      const next = { ...checked, updatedAt };
+      const diplomas = diplomaList([...latest.diplomas, ...additions.map(diploma => ({ ...diploma, updatedAt }))]);
       const members = latest.members.some(item => item.id === next.id) ? latest.members.map(item => item.id === next.id ? next : item) : [...latest.members, next];
       list(members, validatePrivateMember);
-      return [{ path: PRIVATE_CLUB_MEMBERS_PATH, content: this.#serialize('members', members) }];
+      validateDiplomaReferences(members, diplomas);
+      return [
+        { path: PRIVATE_CLUB_MEMBERS_PATH, content: this.#serialize('members', members) },
+        ...(additions.length ? [{ path: PRIVATE_CLUB_DIPLOMAS_PATH, content: this.#serialize('diplomas', diplomas) }] : []),
+      ];
     });
   }
   async archiveMember(memberId: string, archived: boolean, snapshot: PrivateClubSnapshot): Promise<PrivateClubCommit> {
@@ -344,6 +468,72 @@ export class GitHubPrivateClubClient {
     const member = snapshot.members.find(item => item.id === checkedId);
     if (!member) invalid('Cet adhérent n’est plus présent. Rechargez les dossiers.');
     return this.saveMember({ ...member, archived }, snapshot);
+  }
+  async saveDiploma(diploma: PrivateDiploma, snapshot: PrivateClubSnapshot): Promise<PrivateClubCommit> {
+    const checked = validatePrivateDiploma(diploma);
+    return this.#save(snapshot, ['diplomas'], latest => {
+      const next = { ...checked, updatedAt: new Date().toISOString() };
+      const diplomas = diplomaList(latest.diplomas.some(item => item.id === next.id) ? latest.diplomas.map(item => item.id === next.id ? next : item) : [...latest.diplomas, next]);
+      validateDiplomaReferences(latest.members, diplomas);
+      return [{ path: PRIVATE_CLUB_DIPLOMAS_PATH, content: this.#serialize('diplomas', diplomas) }];
+    });
+  }
+  /** Removes the current definition and all its assignments in one commit; Git history is retained. */
+  async deleteDiploma(diplomaId: string, snapshot: PrivateClubSnapshot): Promise<PrivateClubCommit> {
+    const checkedId = id(diplomaId);
+    return this.#save(snapshot, ['diplomas', 'members'], latest => {
+      if (!latest.diplomas.some(item => item.id === checkedId)) invalid('Ce diplôme n’est plus présent. Rechargez le catalogue.');
+      const diplomas = latest.diplomas.filter(item => item.id !== checkedId);
+      const updatedAt = new Date().toISOString();
+      const members = latest.members.map(member => member.diplomaIds.includes(checkedId) ? { ...member, diplomaIds: member.diplomaIds.filter(value => value !== checkedId), updatedAt } : member);
+      validateDiplomaReferences(members, diplomas);
+      return [
+        { path: PRIVATE_CLUB_DIPLOMAS_PATH, content: this.#serialize('diplomas', diplomas) },
+        { path: PRIVATE_CLUB_MEMBERS_PATH, content: this.#serialize('members', members) },
+      ];
+    }, 'Supprimer un diplôme et ses attributions');
+  }
+  async assignDiplomas(memberIds: string[], diplomaIds: string[], mode: 'add' | 'remove', snapshot: PrivateClubSnapshot): Promise<PrivateClubAssignmentResult> {
+    if (!Array.isArray(memberIds) || !memberIds.length || memberIds.length > MAX_RECORDS) invalid('Sélectionnez au moins un adhérent du registre.');
+    if (!Array.isArray(diplomaIds) || !diplomaIds.length || diplomaIds.length > 50) invalid('Sélectionnez entre 1 et 50 diplômes.');
+    if (mode !== 'add' && mode !== 'remove') invalid('Choisissez une attribution ou un retrait de diplômes.');
+    const selectedMembers = new Set(memberIds.map(value => id(value))), selectedDiplomas = new Set(diplomaIds.map(value => id(value)));
+    let updatedMembers = 0;
+    const result = await this.#save(snapshot, ['members', 'diplomas'], latest => {
+      const knownMembers = new Set(latest.members.map(member => member.id)), knownDiplomas = new Set(latest.diplomas.map(diploma => diploma.id));
+      if ([...selectedMembers].some(memberId => !knownMembers.has(memberId))) invalid('Un adhérent sélectionné est absent du registre. Rechargez les dossiers.');
+      if ([...selectedDiplomas].some(diplomaId => !knownDiplomas.has(diplomaId))) invalid('Un diplôme sélectionné est absent du catalogue. Rechargez les dossiers.');
+      const updatedAt = new Date().toISOString();
+      const members = latest.members.map(member => {
+        if (!selectedMembers.has(member.id)) return member;
+        const nextIds = mode === 'add' ? [...new Set([...member.diplomaIds, ...selectedDiplomas])] : member.diplomaIds.filter(diplomaId => !selectedDiplomas.has(diplomaId));
+        if (nextIds.length === member.diplomaIds.length && nextIds.every((value, index) => value === member.diplomaIds[index])) return member;
+        updatedMembers++;
+        return validatePrivateMember({ ...member, diplomaIds: nextIds, updatedAt });
+      });
+      if (!updatedMembers) return [];
+      validateDiplomaReferences(members, latest.diplomas);
+      return [{ path: PRIVATE_CLUB_MEMBERS_PATH, content: this.#serialize('members', members) }];
+    }, mode === 'add' ? 'Attribuer des diplômes aux adhérents sélectionnés' : 'Retirer des diplômes aux adhérents sélectionnés');
+    return { ...result, changed: updatedMembers > 0, updatedMembers };
+  }
+  async importMembers(value: PrivateMemberImport, snapshot: PrivateClubSnapshot): Promise<PrivateClubImportResult> {
+    const payload = validatePrivateMemberImport(value);
+    let preview: PrivateMemberImportPreview = { added: 0, skipped: 0, newDiplomas: 0, matchedDiplomas: 0 };
+    const result = await this.#save(snapshot, ['members', 'diplomas'], latest => {
+      const plan = planMemberImport(payload, latest);
+      preview = plan.preview;
+      if (!preview.added && !preview.newDiplomas) return [];
+      const memberIds = new Set(latest.members.map(member => member.id)), diplomaIds = new Set(latest.diplomas.map(diploma => diploma.id));
+      const updatedAt = new Date().toISOString();
+      const members = plan.members.map(member => memberIds.has(member.id) ? member : { ...member, updatedAt });
+      const diplomas = plan.diplomas.map(diploma => diplomaIds.has(diploma.id) ? diploma : { ...diploma, updatedAt });
+      return [
+        ...(preview.added ? [{ path: PRIVATE_CLUB_MEMBERS_PATH, content: this.#serialize('members', members) }] : []),
+        ...(preview.newDiplomas ? [{ path: PRIVATE_CLUB_DIPLOMAS_PATH, content: this.#serialize('diplomas', diplomas) }] : []),
+      ];
+    }, 'Importer les adhérents et leurs diplômes');
+    return { ...result, ...preview, changed: preview.added > 0 || preview.newDiplomas > 0 };
   }
   async saveDocument(document: PrivateDocument, fileBase64: string | null, snapshot: PrivateClubSnapshot): Promise<PrivateClubCommit> {
     const checked = validatePrivateDocument(document);
@@ -353,7 +543,7 @@ export class GitHubPrivateClubClient {
       if (bytes.byteLength !== checked.size || validatePrivateFile(bytes, checked.filePath) !== checked.mimeType) invalid('Le fichier et sa fiche ne correspondent pas.');
       content = fileBase64.replace(/[\r\n]/g, '');
     }
-    return this.#save(snapshot, 'documents', latest => {
+    return this.#save(snapshot, ['documents'], latest => {
       if (checked.memberId && !latest.members.some(member => member.id === checked.memberId)) invalid('Choisissez un adhérent du registre privé.');
       const previous = latest.documents.find(item => item.id === checked.id);
       if (content === null && (!previous || previous.filePath !== checked.filePath || previous.mimeType !== checked.mimeType || previous.size !== checked.size)) invalid('Sélectionnez le fichier à joindre à ce document.');
