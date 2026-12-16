@@ -28,7 +28,7 @@ function ImageField({ value, onChange, media = [], label = 'Photo', required = f
   const source = imageSource(value);
   const hasCurrent = media.some(item => item.path === value);
   return <section className="adm-section">
-    <Field label={label} hint={localOnly ? 'Choisissez une image de la photothèque du site.' : 'Choisissez une image de la photothèque ou renseignez son adresse.'}>
+    <Field label={label} hint={localOnly ? 'Choisissez parmi les images déjà présentes sur le site.' : 'Choisissez une image du site ou renseignez son adresse.'}>
       <select value={value} onChange={event => onChange(event.target.value)} required={required}>
         <option value="">{required ? 'Choisir une photo' : 'Sans photo'}</option>
         {!!value && !hasCurrent && <option value={value}>Image actuelle</option>}
@@ -36,7 +36,7 @@ function ImageField({ value, onChange, media = [], label = 'Photo', required = f
       </select>
     </Field>
     {source && <div className="adm-image-preview"><img src={source} alt="Aperçu de l’image sélectionnée" style={{ display: 'block', width: '100%', maxWidth: 320, maxHeight: 200, objectFit: 'contain', borderRadius: 10 }} /></div>}
-    {onPickImage && <button className="adm-btn adm-btn-subtle" type="button" onClick={onPickImage}><ImagePlus size={17} />Choisir dans la photothèque</button>}
+    {onPickImage && <button className="adm-btn adm-btn-subtle" type="button" onClick={onPickImage}><ImagePlus size={17} />Parcourir les images</button>}
     <details className="adm-form-note"><summary>{localOnly ? 'Utiliser un chemin d’image' : 'Utiliser une adresse d’image'}</summary>
       <Field label="Adresse de l’image" hint={localOnly ? 'Le chemin d’une image déjà présente dans la bibliothèque du site.' : 'Un chemin du site (/images/…) ou une adresse HTTPS.'}><input value={value} maxLength={2000} placeholder="/images/publications/photo.jpg" onChange={event => onChange(event.target.value)} /></Field>
     </details>
@@ -81,7 +81,7 @@ export function NewsEditor({ value, onChange, media, onPickImage }: ImageEditorP
   </div>;
 }
 
-export function PhotoEditor({ value, onChange, media, onPickImage }: ImageEditorProps<AdminPhoto>) {
+export function PhotoEditor({ value, onChange, media, albums, onPickImage }: ImageEditorProps<AdminPhoto> & { albums: string[] }) {
   const set = <K extends keyof AdminPhoto>(key: K, next: AdminPhoto[K]) => onChange({ ...value, [key]: next });
   const isVideo = value.kind === 'video';
   const videoHelpId = useId();
@@ -108,7 +108,7 @@ export function PhotoEditor({ value, onChange, media, onPickImage }: ImageEditor
       {isVideo && !value.image && <p className="adm-form-note">Sans couverture, une vignette vidéo sera affichée dans la galerie.</p>}
       {(!isVideo || value.image) && <Field label={isVideo ? 'Description de la couverture' : 'Description de l’image'} hint="Décrivez ce que l’on voit, pour les personnes qui utilisent un lecteur d’écran."><input value={value.alt} required maxLength={500} placeholder="Les membres du club au bord du bassin" onChange={event => set('alt', event.target.value)} /></Field>}
       <div className="adm-grid-two">
-        <Field label="Album" hint="Le même nom regroupe les photos et vidéos d’une sortie."><input value={value.album} required maxLength={160} placeholder="Sortie à Conflans" onChange={event => set('album', event.target.value)} /></Field>
+        <Field label="Album"><select value={value.album} required onChange={event => set('album', event.target.value)}><option value="">Choisir un album</option>{albums.map(album => <option key={album} value={album}>{album}</option>)}</select></Field>
         <Field label="Date de la prise de vue — facultatif"><input type="date" value={value.date} onChange={event => set('date', event.target.value)} /></Field>
       </div>
       <Field label="Légende — facultatif"><textarea value={value.description} rows={3} maxLength={2000} onChange={event => set('description', event.target.value)} /></Field>

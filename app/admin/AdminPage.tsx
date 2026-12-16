@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Building2, CalendarDays, Check, ChevronLeft, ChevronRight, CircleHelp, ExternalLink, Eye, FilePenLine, FolderOpen, ImagePlus, Images, LayoutDashboard, LoaderCircle, LockKeyhole, LogOut, Menu, Newspaper, Pencil, Plus, Search, ShieldCheck, Trash2, Upload, Users, Video, X } from 'lucide-react';
-import { mediaUrl, siteUrl } from '../../lib/site-delivery';
+import { Building2, CalendarDays, Check, ChevronLeft, ChevronRight, CircleHelp, ExternalLink, Eye, FilePenLine, FolderOpen, ImagePlus, Images, LayoutDashboard, LoaderCircle, LockKeyhole, LogOut, Menu, Newspaper, Pencil, Plus, Search, ShieldCheck, Trash2, Upload, Users, X } from 'lucide-react';
+import { mediaUrl } from '../../lib/site-delivery';
 import { validateSiteSettings } from '../../lib/public-site-settings.mjs';
 import type { PublicEvent, PublicSiteSettings } from '../../lib/public-site-content';
-import { GitHubAdminClient, GitHubAdminError, validateAdminNews, validateAdminPhoto, type AdminChange, type AdminMedia, type AdminNews, type AdminPhoto, type AdminSnapshot, type ManagedRecord } from '../../lib/github-admin';
+import { GitHubAdminClient, GitHubAdminError, adminAlbumKey, contentPath, getAdminAlbums, validateAdminAlbum, validateAdminNews, validateAdminPhoto, type AdminAlbum, type AdminChange, type AdminMedia, type AdminNews, type AdminPhoto, type AdminSnapshot, type ManagedRecord } from '../../lib/github-admin';
 import { ClubEditor, EventEditor, FeaturedEditor, NewsEditor, PhotoEditor } from './AdminEditors';
+import { AlbumDetails, AlbumsOverview, ExistingAlbumPhotos } from './AdminAlbums';
 import PublicDocumentsPanel from './PublicDocumentsPanel';
 import PrivateAgendaPanel from './PrivateAgendaPanel';
 import OutingAdminPanel from './OutingAdminPanel';
@@ -23,12 +24,13 @@ type ClubTab = 'presentation' | 'contact' | 'season' | 'faq';
 type EditValue =
   | { kind: 'news'; value: AdminNews; record?: ManagedRecord<AdminNews> }
   | { kind: 'photo'; value: AdminPhoto; record?: ManagedRecord<AdminPhoto> }
+  | { kind: 'album'; value: AdminAlbum; previousTitle?: string; record?: ManagedRecord<AdminAlbum> }
   | { kind: 'event'; value: PublicEvent; index?: number }
   | { kind: 'featured'; value: PublicSiteSettings['featuredNews'][number]; index: number }
   | { kind: 'club'; value: PublicSiteSettings; tab: ClubTab };
 type Editor = EditValue & { base: AdminSnapshot; original: string; newPath?: string };
 type UploadPhoto = { id: string; file: File; preview: string; title: string; alt: string };
-type DeleteRequest = { eventId?: string; label: string; changes: AdminChange[]; base: AdminSnapshot };
+type DeleteRequest = { eventId?: string; albumTitle?: string; label: string; changes: AdminChange[]; base: AdminSnapshot };
 type AdminSession = { client: GitHubAdminClient; identity: { login: string; avatarUrl: string }; snapshot: AdminSnapshot };
 
 function today() {
@@ -47,6 +49,15 @@ function jsonChange(path: string, data: unknown): AdminChange { return { path, c
 function newNews(image = ''): AdminNews { return { title: '', date: today(), excerpt: '', body: '', image, url: '' }; }
 function newPhoto(image = ''): AdminPhoto { return { title: '', image, alt: '', album: '', date: '', description: '', credit: '', order: 0, kind: 'photo', videoUrl: '' }; }
 function newVideo(album = ''): AdminPhoto { return { ...newPhoto(), kind: 'video', videoUrl: '', album }; }
+function keepAlbumRecords(base: AdminSnapshot, titles: string[]): AdminChange[] {
+  const groups = getAdminAlbums(base);
+  return [...new Set(titles.filter(Boolean).map(adminAlbumKey))].flatMap(key => {
+    const group = groups.find(album => adminAlbumKey(album.title) === key);
+    if (!group || group.record) return [];
+    if (group.title.length > 160) throw new Error('Renommez cet album avec un nom plus court avant de modifier ses médias.');
+    return [jsonChange(contentPath('albums', slug(group.title)), validateAdminAlbum({ title: group.title }))];
+  });
+}
 function emptyEvent(settings: PublicSiteSettings, date = ''): PublicEvent {
   return { id: '', title: '', date, endDate: '', startTime: '', endTime: '', dateLabel: '', dateValue: '', category: 'Vie du club', calendarCategory: 'club', status: 'scheduled', timeLabel: '', description: '', contactSubject: '', location: settings.contact.venue, calendarDescription: '', sourceUrl: '' };
 }
@@ -55,18 +66,15 @@ function mediaTitle(asset: AdminMedia, data: AdminSnapshot) {
   if (asset.path === data.settings.season.calendarImage) return `Programme de la saison ${data.settings.season.name}`;
   return data.photos.find(p => p.data.image === asset.path)?.data.title || data.news.find(n => n.data.image === asset.path)?.data.title || data.settings.featuredNews.find(n => n.image === asset.path)?.title || (asset.path.startsWith('/media/archive/') ? 'Photographie des archives' : asset.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '));
 }
+function albumImageAssets(data: AdminSnapshot) {
+  const usedInGallery = new Set(data.photos.map(photo => photo.data.image));
+  return data.media.filter(asset => !asset.path.startsWith('/media/archive/') || usedInGallery.has(asset.path));
+}
 function MediaImage({ path, alt = '', className = '' }: { path: string; alt?: string; className?: string }) {
   return path ? <img className={className} src={mediaUrl(path)} alt={alt} loading="lazy" onError={event => {
     const img = event.currentTarget;
     if (path.startsWith('/') && !img.dataset.fallback) { img.dataset.fallback = 'true'; img.src = `https://raw.githubusercontent.com/Leshippocampesdurobec/leshippocampesdurobec.github.io/main/public${path}`; }
   }} /> : <span className={`adm-image-empty ${className}`}><Images size={30}/></span>;
-}
-function AlbumMediaThumbnail({ value }: { value: AdminPhoto }) {
-  const isVideo = value.kind === 'video';
-  return <span className="adm-album-thumb">
-    {isVideo && !value.image ? <span className="adm-video-placeholder"><Video size={35}/><span>Vidéo sans couverture</span></span> : <MediaImage path={value.image} alt={value.alt}/>}
-    <span className={`adm-media-kind ${isVideo ? 'is-video' : ''}`}>{isVideo ? <Video size={13}/> : <Images size={13}/>} {isVideo ? 'Vidéo' : 'Photo'}</span>
-  </span>;
 }
 function Dialog({ title, children, footer, onClose, compact = false, busy = false }: { title: string; children: ReactNode; footer?: ReactNode; onClose: () => void; compact?: boolean; busy?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -81,7 +89,8 @@ function Empty({ title, children, action }: { title: string; children: ReactNode
 }
 function editorTitle(editor: EditValue) {
   if (editor.kind === 'news') return editor.record ? 'Modifier l’actualité' : 'Écrire une actualité';
-  if (editor.kind === 'photo') return editor.value.kind === 'video' ? editor.record ? 'Modifier la vidéo' : 'Ajouter une vidéo' : editor.record ? 'Modifier la photo' : 'Créer une fiche photo';
+  if (editor.kind === 'photo') return editor.value.kind === 'video' ? editor.record ? 'Modifier la vidéo' : 'Ajouter une vidéo' : editor.record ? 'Modifier la photo' : 'Ajouter une photo';
+  if (editor.kind === 'album') return editor.previousTitle === undefined ? 'Créer un album' : 'Renommer l’album';
   if (editor.kind === 'event') return editor.index === undefined ? 'Créer un événement' : 'Modifier l’événement';
   return editor.kind === 'featured' ? 'Modifier le récit à la une' : 'Modifier les informations du club';
 }
@@ -189,14 +198,14 @@ function AdminWorkspace({ session, onSessionEnd }: { session: AdminSession; onSe
   const saveLock = useRef(false);
   const [query, setQuery] = useState('');
   const [newsTab, setNewsTab] = useState<'featured' | 'articles'>('featured');
-  const [photoTab, setPhotoTab] = useState<'library' | 'albums'>('albums');
-  const [mediaFilter, setMediaFilter] = useState('all');
-  const [selectedAlbum, setSelectedAlbum] = useState('');
+  const [selectedAlbum, setSelectedAlbum] = useState<string | null>(null);
   const [photoKindFilter, setPhotoKindFilter] = useState<'all' | 'photo' | 'video'>('all');
-  const [previewMedia, setPreviewMedia] = useState<AdminMedia | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerQuery, setPickerQuery] = useState('');
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [uploadSource, setUploadSource] = useState<'device' | 'existing'>('device');
+  const [existingPhotos, setExistingPhotos] = useState<string[]>([]);
+  const [uploadBase, setUploadBase] = useState<AdminSnapshot | null>(null);
   const [uploads, setUploads] = useState<UploadPhoto[]>([]);
   const uploadRef = useRef<UploadPhoto[]>([]);
   const [uploadAlbum, setUploadAlbum] = useState('');
@@ -223,18 +232,29 @@ function AdminWorkspace({ session, onSessionEnd }: { session: AdminSession; onSe
   }, []);
   useEffect(() => { uploadRef.current = uploads; }, [uploads]);
   useEffect(() => {
-    if (!dirty && !uploads.length && !saving) return;
+    if (!dirty && !uploads.length && !existingPhotos.length && !saving) return;
     const prevent = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
     window.addEventListener('beforeunload', prevent); return () => window.removeEventListener('beforeunload', prevent);
-  }, [dirty, uploads.length, saving]);
-  function navigate(next: Section) { if (accessBusy || privateClub.busy || privateClub.connecting) return; setSection(next); setQuery(''); setMobileMenu(false); setError(''); }
+  }, [dirty, uploads.length, existingPhotos.length, saving]);
+  function navigate(next: Section) { if (accessBusy || privateClub.busy || privateClub.connecting) return; setSection(next); setQuery(''); setMobileMenu(false); setError(''); if (next === 'photos') { setSelectedAlbum(null); setPhotoKindFilter('all'); } }
   function openEditor(value: EditValue) {
     if (!snapshot) return;
-    setError(''); setRecoveryAvailable(false); setPreviewMedia(null); setEditor({ ...value, value: clone(value.value), base: snapshot, original: JSON.stringify(value.value) } as Editor);
+    setError(''); setRecoveryAvailable(false); setEditor({ ...value, value: clone(value.value), base: snapshot, original: JSON.stringify(value.value) } as Editor);
   }
   function closeEditor() { if (saving) return; if (dirty && !window.confirm('Quitter sans enregistrer les modifications ?')) return; setEditor(null); setError(''); }
-  function clearUploads() { uploads.forEach(item => URL.revokeObjectURL(item.preview)); setUploads([]); setUploadOpen(false); setUploadError(''); }
-  function closeUploads() { if (saving || preparingUpload) return; if (uploads.length && !window.confirm('Fermer sans importer ces photos ?')) return; clearUploads(); }
+  function clearUploads() { uploads.forEach(item => URL.revokeObjectURL(item.preview)); setUploads([]); setExistingPhotos([]); setUploadBase(null); setUploadOpen(false); setUploadError(''); }
+  function closeUploads() { if (saving || preparingUpload) return; if ((uploads.length || existingPhotos.length) && !window.confirm('Fermer sans ajouter ces photos ?')) return; clearUploads(); }
+  function openAlbum(title: string | null) { setSelectedAlbum(title); setQuery(''); setPhotoKindFilter('all'); setError(''); }
+  function openUploads(title: string) {
+    if (!snapshot || saving || preparingUpload) return;
+    setUploadAlbum(title); setUploadDate(''); setUploadSource('device'); setExistingPhotos([]); setUploadBase(snapshot); setUploadError(''); setUploadOpen(true);
+  }
+  function toggleExistingPhoto(path: string) {
+    setUploadError('');
+    if (existingPhotos.includes(path)) { setExistingPhotos(previous => previous.filter(value => value !== path)); return; }
+    if (uploads.length + existingPhotos.length >= 20) { setUploadError('Ajoutez au maximum 20 photos à la fois.'); return; }
+    setExistingPhotos(previous => [...previous, path]);
+  }
   function connect() { onSessionEnd('Votre accès doit être vérifié à nouveau. Reconnectez-vous pour ouvrir l’administration.'); }
   function rejectInvalidSession(failure: unknown) {
     if (!(failure instanceof GitHubAdminError) || !['authentication', 'permission', 'not-found'].includes(failure.code)) return false;
@@ -243,7 +263,7 @@ function AdminWorkspace({ session, onSessionEnd }: { session: AdminSession; onSe
   }
   function disconnect() {
     if (saving || preparingUpload || accessBusy || privateClub.busy || privateClub.connecting) return;
-    if ((dirty || uploads.length) && !window.confirm('Se déconnecter et abandonner les modifications non enregistrées ?')) return;
+    if ((dirty || uploads.length || existingPhotos.length) && !window.confirm('Se déconnecter et abandonner les modifications non enregistrées ?')) return;
     onSessionEnd();
   }
   async function persist(changes: AdminChange[], message: string, base: AdminSnapshot) {
@@ -278,9 +298,21 @@ function AdminWorkspace({ session, onSessionEnd }: { session: AdminSession; onSe
         if (!editor.record && !editor.newPath) setEditor({ ...editor, newPath: path });
         changes = [jsonChange(path, data)]; message = `${editor.record ? 'Mettre à jour' : 'Publier'} l’actualité : ${data.title}`;
       } else if (editor.kind === 'photo') {
-        const data = validateAdminPhoto(editor.value); const path = editor.record?.path || editor.newPath || `github-pages/content/photos/${slug(data.title)}.json`;
+        const target = getAdminAlbums(base).find(album => adminAlbumKey(album.title) === adminAlbumKey(editor.value.album));
+        if (!target?.title) throw new Error('Choisissez un album pour cette photo ou cette vidéo.');
+        const data = validateAdminPhoto({ ...editor.value, album: target.title }); const path = editor.record?.path || editor.newPath || contentPath('photos', slug(data.title));
         if (!editor.record && !editor.newPath) setEditor({ ...editor, newPath: path });
-        changes = [jsonChange(path, data)]; message = `${editor.record ? 'Mettre à jour' : 'Ajouter'} ${data.kind === 'video' ? 'la vidéo' : 'la photo'} : ${data.title}`;
+        changes = [...keepAlbumRecords(base, [target.title, editor.record?.data.album || '']), jsonChange(path, data)];
+        message = `${editor.record ? 'Mettre à jour' : 'Ajouter'} ${data.kind === 'video' ? 'la vidéo' : 'la photo'} : ${data.title}`;
+      } else if (editor.kind === 'album') {
+        const data = validateAdminAlbum(editor.value);
+        const groups = getAdminAlbums(base);
+        const previous = editor.previousTitle === undefined ? undefined : groups.find(album => adminAlbumKey(album.title) === adminAlbumKey(editor.previousTitle!));
+        if (groups.some(album => adminAlbumKey(album.title) === adminAlbumKey(data.title) && album !== previous)) throw new Error('Un album porte déjà ce nom. Ouvrez-le pour y ajouter vos photos et vos vidéos.');
+        const path = editor.record?.path || editor.newPath || contentPath('albums', slug(data.title));
+        if (!editor.record && !editor.newPath) setEditor({ ...editor, newPath: path });
+        changes = [jsonChange(path, data), ...(previous?.photos || []).map(photo => jsonChange(photo.path, validateAdminPhoto({ ...photo.data, album: data.title })))];
+        message = `${previous ? 'Renommer' : 'Créer'} l’album : ${data.title}`;
       } else {
         const settings = clone(editor.kind === 'club' ? editor.value : base.settings);
         if (editor.kind === 'event') {
@@ -293,7 +325,7 @@ function AdminWorkspace({ session, onSessionEnd }: { session: AdminSession; onSe
         changes = [jsonChange(SETTINGS_PATH, validateSiteSettings(settings))];
       }
       const saved = await persist(changes, message, base);
-      if (saved && editor.kind === 'photo') { setPhotoTab('albums'); setSelectedAlbum(editor.value.album.trim()); setPhotoKindFilter('all'); setQuery(''); }
+      if (saved && (editor.kind === 'photo' || editor.kind === 'album')) { setSection('photos'); openAlbum(editor.kind === 'photo' ? editor.value.album.trim() : validateAdminAlbum(editor.value).title); }
     } catch (e) { setError(e instanceof Error ? e.message : 'Vérifiez les champs du formulaire.'); }
   }
   async function exportAndReload() {
@@ -310,8 +342,16 @@ function AdminWorkspace({ session, onSessionEnd }: { session: AdminSession; onSe
     if (!editor || editor.kind === 'club') return;
     if (editor.kind === 'event' && privateClub.snapshot?.participation.registrations.some(item => item.eventKey === 'public:' + editor.value.id)) { setError('Cet événement possède des inscriptions. Conservez-le et fermez ses inscriptions depuis Sorties et inscriptions.'); return; }
     let changes: AdminChange[];
-    if (editor.kind === 'news' || editor.kind === 'photo') {
-      if (!editor.record) return; changes = [{ path: editor.record.path, content: null }];
+    if (editor.kind === 'album') {
+      if (!editor.record) return;
+      const group = getAdminAlbums(editor.base).find(album => adminAlbumKey(album.title) === adminAlbumKey(editor.record!.data.title));
+      if (group?.photos.length) { setError('Seuls les albums vides peuvent être supprimés.'); return; }
+      setError(''); setDeleteRequest({ albumTitle: editor.record.data.title, label: editor.record.data.title, changes: [{ path: editor.record.path, content: null }], base: editor.base });
+      return;
+    } else if (editor.kind === 'news' || editor.kind === 'photo') {
+      if (!editor.record) return;
+      try { changes = [...(editor.kind === 'photo' ? keepAlbumRecords(editor.base, [editor.record.data.album]) : []), { path: editor.record.path, content: null }]; }
+      catch (failure) { setError(failure instanceof Error ? failure.message : 'Cet album doit être vérifié avant de retirer la photo.'); return; }
     } else {
       if (editor.index === undefined) return;
       const data = clone(editor.base.settings);
@@ -333,13 +373,14 @@ function AdminWorkspace({ session, onSessionEnd }: { session: AdminSession; onSe
         if (fresh.participation.settings.some(item => item.eventKey === key && item.enabled)) { setError('Fermez d’abord les inscriptions de cet événement dans Sorties et inscriptions.'); return; }
       } finally { setValidatingDeletion(false); }
     }
-    await persist(request.changes, `Retirer le contenu : ${request.label}`, request.base);
+    const saved = await persist(request.changes, request.albumTitle !== undefined ? `Supprimer l’album vide : ${request.label}` : `Retirer le contenu : ${request.label}`, request.base);
+    if (saved && request.albumTitle !== undefined) openAlbum(null);
   }
   async function addFiles(files: FileList | File[]) {
     setUploadError(''); setPreparingUpload(true); const added: UploadPhoto[] = [];
     try {
       const candidates = Array.from(files);
-      if (uploads.length + candidates.length > 20 || [...uploads.map(item => item.file), ...candidates].reduce((total, file) => total + file.size, 0) > 20 * 1024 * 1024) throw new Error('Importez au maximum 20 photos et 20 Mo à la fois.');
+      if (uploads.length + existingPhotos.length + candidates.length > 20 || [...uploads.map(item => item.file), ...candidates].reduce((total, file) => total + file.size, 0) > 20 * 1024 * 1024) throw new Error('Ajoutez au maximum 20 photos et 20 Mo à la fois.');
       for (const file of candidates) {
         if (!/\.(?:jpe?g|png|webp|gif)$/i.test(file.name) || !file.size || file.size > 5 * 1024 * 1024) throw new Error(`${file.name} : choisissez une image JPG, PNG, WebP ou GIF de 5 Mo maximum.`);
         const bitmap = await createImageBitmap(file).catch(() => { throw new Error(`${file.name} n’est pas une image lisible.`); });
@@ -353,21 +394,32 @@ function AdminWorkspace({ session, onSessionEnd }: { session: AdminSession; onSe
     finally { setPreparingUpload(false); }
   }
   async function publishUploads(event: FormEvent) {
-    event.preventDefault(); if (!snapshot || !uploads.length || preparingUpload || saveLock.current) return;
+    event.preventDefault(); if (!uploadBase || (!uploads.length && !existingPhotos.length) || preparingUpload || saveLock.current) return;
     if (!client.current) { connect(); return; } setUploadError('');
     setPreparingUpload(true);
     try {
-      const changes: AdminChange[] = [];
+      const target = getAdminAlbums(uploadBase).find(album => adminAlbumKey(album.title) === adminAlbumKey(uploadAlbum));
+      if (!target?.title) throw new Error('Choisissez un album avant d’ajouter les photos.');
+      const changes: AdminChange[] = keepAlbumRecords(uploadBase, [target.title]);
       for (const item of uploads) {
         const extension = item.file.name.match(/\.([^.]+)$/)?.[1].toLowerCase() || '';
         const image = `/images/publications/${item.id}.${extension}`;
-        const data = validateAdminPhoto({ ...newPhoto(image), title: item.title, alt: item.alt, album: uploadAlbum, date: uploadDate });
+        const data = validateAdminPhoto({ ...newPhoto(image), title: item.title, alt: item.alt, album: target.title, date: uploadDate });
         const bytes = new Uint8Array(await item.file.arrayBuffer()); let binary = '';
         for (let i = 0; i < bytes.length; i += 32768) binary += String.fromCharCode(...bytes.subarray(i, i + 32768));
-        changes.push({ path: `public${image}`, content: btoa(binary), encoding: 'base64' }, jsonChange(`github-pages/content/photos/${item.id}.json`, data));
+        changes.push({ path: `public${image}`, content: btoa(binary), encoding: 'base64' }, jsonChange(contentPath('photos', item.id), data));
       }
-      const saved = await persist(changes, `Ajouter ${uploads.length} photo${uploads.length > 1 ? 's' : ''} à l’album ${uploadAlbum}`, snapshot);
-      if (saved) { setPhotoTab('albums'); setSelectedAlbum(uploadAlbum.trim()); setPhotoKindFilter('all'); setQuery(''); }
+      for (const path of existingPhotos) {
+        const asset = albumImageAssets(uploadBase).find(item => item.path === path);
+        if (!asset) throw new Error('Une image sélectionnée n’est plus disponible. Rechargez la liste avant de continuer.');
+        if (target.photos.some(photo => photo.data.kind !== 'video' && photo.data.image === path)) throw new Error('Une image sélectionnée fait déjà partie de cet album.');
+        const title = mediaTitle(asset, uploadBase).slice(0, 220);
+        const data = validateAdminPhoto({ ...newPhoto(path), title, alt: title, album: target.title, date: uploadDate });
+        changes.push(jsonChange(contentPath('photos', crypto.randomUUID()), data));
+      }
+      const count = uploads.length + existingPhotos.length;
+      const saved = await persist(changes, `Ajouter ${count} photo${count > 1 ? 's' : ''} à l’album ${target.title}`, uploadBase);
+      if (saved) { setSection('photos'); openAlbum(target.title); }
     } catch (e) { setUploadError(e instanceof Error ? e.message : 'Vérifiez les informations des photos.'); }
     finally { setPreparingUpload(false); }
   }
@@ -377,7 +429,7 @@ function AdminWorkspace({ session, onSessionEnd }: { session: AdminSession; onSe
     { id: 'members', label: 'Adhérents', icon: Users },
     { id: 'documents', label: 'Documents', icon: FolderOpen },
     { id: 'news', label: 'Actualités', icon: Newspaper },
-    { id: 'photos', label: 'Photos et albums', icon: Images },
+    { id: 'photos', label: 'Photos & vidéos', icon: Images },
     { id: 'agenda', label: 'Agenda', icon: CalendarDays },
     { id: 'participations', label: 'Sorties et inscriptions', icon: Users },
     { id: 'club', label: 'Le club', icon: Building2 },
@@ -386,13 +438,17 @@ function AdminWorkspace({ session, onSessionEnd }: { session: AdminSession; onSe
   const sessionLogin = identity.login;
   const currentTitle = [...nav, { id: 'settings', label: 'Connexion et aide' }].find(item => item.id === section)?.label || 'Administration';
   const upcoming = useMemo(() => snapshot?.settings.events.filter(event => event.date && (event.endDate || event.date) >= today() && event.calendarCategory !== 'ferie').sort((a, b) => a.date.localeCompare(b.date)) || [], [snapshot]);
-  const albums = useMemo(() => [...new Set(snapshot?.photos.map(photo => photo.data.album) || [])].filter(Boolean).sort((a, b) => a.localeCompare(b, 'fr')), [snapshot]);
+  const albums = useMemo(() => snapshot ? getAdminAlbums(snapshot) : [], [snapshot]);
+  const activeAlbum = selectedAlbum === null ? undefined : albums.find(album => adminAlbumKey(album.title) === adminAlbumKey(selectedAlbum));
+  const uploadAlbums = useMemo(() => uploadBase ? getAdminAlbums(uploadBase).filter(album => !!album.title) : [], [uploadBase]);
+  const usedAlbumImages = new Set(uploadAlbums.find(album => adminAlbumKey(album.title) === adminAlbumKey(uploadAlbum))?.photos.filter(photo => photo.data.kind !== 'video').map(photo => photo.data.image).filter(Boolean) || []);
+  const canDeleteAlbum = editor?.kind === 'album' && !!editor.record && !getAdminAlbums(editor.base).find(album => album.record?.path === editor.record?.path)?.photos.length;
   const namedMedia = useMemo(() => snapshot?.media.map((asset, index) => ({ ...asset, name: mediaTitle(asset, snapshot) + (asset.path.startsWith('/media/archive/') ? ` · photo ${index + 1}` : '') })) || [], [snapshot]);
-  const filteredMedia = snapshot?.media.filter(asset => (!query || mediaTitle(asset, snapshot).toLocaleLowerCase('fr').includes(query.toLocaleLowerCase('fr'))) && (mediaFilter === 'all' || (mediaFilter === 'archives' ? asset.path.startsWith('/media/archive/') : mediaFilter === 'imports' ? asset.path.startsWith('/images/publications/') : [...snapshot.settings.featuredNews, ...snapshot.news.map(n => n.data)].some(item => item.image === asset.path)))) || [];
-  const albumMedia = snapshot?.photos.filter(({ data }) => (!selectedAlbum || data.album === selectedAlbum) && (photoKindFilter === 'all' || (data.kind || 'photo') === photoKindFilter) && `${data.title} ${data.album} ${data.description}`.toLocaleLowerCase('fr').includes(query.toLocaleLowerCase('fr'))).sort((a, b) => a.data.order - b.data.order || b.data.date.localeCompare(a.data.date) || a.data.title.localeCompare(b.data.title, 'fr')) || [];
+  const namedAlbumMedia = useMemo(() => snapshot ? albumImageAssets(snapshot).map(asset => ({ ...asset, name: mediaTitle(asset, snapshot) })) : [], [snapshot]);
+  const uploadMedia = useMemo(() => uploadBase ? albumImageAssets(uploadBase).map(asset => ({ ...asset, name: mediaTitle(asset, uploadBase) })) : [], [uploadBase]);
   const events = snapshot?.settings.events.filter(event => (category === 'all' || event.calendarCategory === category) && (!query || `${event.title} ${event.description} ${event.location}`.toLocaleLowerCase('fr').includes(query.toLocaleLowerCase('fr')))) || [];
   const monthDays = useMemo(() => { const start = new Date(`${month}-01T12:00:00Z`); const offset = (start.getUTCDay() + 6) % 7; start.setUTCDate(start.getUTCDate() - offset); return Array.from({ length: 42 }, (_, i) => { const d = new Date(start); d.setUTCDate(d.getUTCDate() + i); return d.toISOString().slice(0, 10); }); }, [month]);
-  const primaryAction = section === 'news' ? <button className="adm-btn" onClick={() => openEditor({ kind: 'news', value: newNews() })}><Plus size={18}/>Écrire une actualité</button> : section === 'photos' ? <div className="adm-heading-actions"><button className="adm-btn adm-btn-subtle" onClick={() => openEditor({ kind: 'photo', value: newVideo(selectedAlbum) })}><Video size={18}/>Ajouter une vidéo</button><button className="adm-btn" onClick={() => { setUploadOpen(true); setUploadAlbum(selectedAlbum); setUploadError(''); }}><Upload size={18}/>Ajouter des photos</button></div> : section === 'agenda' && agendaScope === 'public' ? <button className="adm-btn" onClick={() => snapshot && openEditor({ kind: 'event', value: emptyEvent(snapshot.settings) })}><Plus size={18}/>Créer un événement</button> : section === 'club' ? <button className="adm-btn" onClick={() => snapshot && openEditor({ kind: 'club', value: snapshot.settings, tab: clubTab })}><Pencil size={17}/>Modifier</button> : null;
+  const primaryAction = section === 'news' ? <button className="adm-btn" onClick={() => openEditor({ kind: 'news', value: newNews() })}><Plus size={18}/>Écrire une actualité</button> : section === 'photos' ? !activeAlbum && <button type="button" className="adm-btn" disabled={saving} onClick={() => openEditor({ kind: 'album', value: { title: '' } })}><Plus size={18}/>Créer un album</button> : section === 'agenda' && agendaScope === 'public' ? <button className="adm-btn" onClick={() => snapshot && openEditor({ kind: 'event', value: emptyEvent(snapshot.settings) })}><Plus size={18}/>Créer un événement</button> : section === 'club' ? <button className="adm-btn" onClick={() => snapshot && openEditor({ kind: 'club', value: snapshot.settings, tab: clubTab })}><Pencil size={17}/>Modifier</button> : null;
 
   return <div className="adm-app">
     <a className="adm-skip" href="#admin-content">Aller au contenu</a>
@@ -408,7 +464,7 @@ function AdminWorkspace({ session, onSessionEnd }: { session: AdminSession; onSe
       <header className="adm-topbar"><div className="adm-topbar-left"><button className="adm-icon-btn adm-mobile-toggle" aria-label="Ouvrir le menu" aria-expanded={mobileMenu} onClick={() => setMobileMenu(!mobileMenu)}><Menu size={22}/></button><span>Administration <b>/</b> <strong>{currentTitle}</strong></span></div><div className="adm-topbar-actions"><a className="adm-view-site" href={PUBLIC_SITE} target="_blank" rel="noopener noreferrer"><Eye size={17}/>Voir le site</a><button className="adm-account" title="Administrateur du club" onClick={() => navigate('settings')}><span>{sessionLogin.slice(0, 1).toUpperCase()}</span>{sessionLogin}</button><button className="adm-icon-btn adm-sign-out" aria-label="Se déconnecter de l’administration" title="Se déconnecter" disabled={saving || preparingUpload || accessBusy || privateClub.busy || privateClub.connecting} onClick={disconnect}><LogOut size={18}/></button></div></header>
       <main id="admin-content" className="adm-main">
         {notice && <div className="adm-notice" role="status"><Check size={19}/><span>{notice.text}{notice.url && <> <a href={notice.url} target="_blank" rel="noopener noreferrer">Voir l’enregistrement</a></>}</span><button className="adm-icon-btn" aria-label="Fermer le message" onClick={() => setNotice(null)}><X size={17}/></button></div>}
-        <div className="adm-heading"><div><p className="adm-eyebrow">LES HIPPOCAMPES DU ROBEC</p><h1>{currentTitle}</h1><p>{section === 'dashboard' ? 'Les nouvelles, les rendez-vous et les images qui font vivre le club.' : section === 'news' ? 'Partagez les sorties, les rencontres et les nouvelles du club.' : section === 'photos' ? 'Composez les albums de la page Photos & vidéos : images, films et souvenirs du club.' : section === 'agenda' ? 'Tous les rendez-vous de la saison, au même endroit.' : section === 'club' ? 'Les informations que les visiteurs retrouvent sur le site.' : section === 'members' ? 'Les membres, leurs diplômes et leurs dossiers. Réservé aux administrateurs.' : section === 'participations' ? 'Les participants, les acomptes et les soldes. Un suivi réservé aux administrateurs.' : section === 'documents' ? 'Les formulaires à télécharger et les dossiers du club.' : section === 'access' ? 'Choisissez les responsables autorisés à intervenir.' : 'Votre accès à la publication et les réponses utiles.'}</p></div>{!!snapshot && primaryAction}</div>
+        <div className="adm-heading"><div><p className="adm-eyebrow">LES HIPPOCAMPES DU ROBEC</p><h1>{currentTitle}</h1><p>{section === 'dashboard' ? 'Les nouvelles, les rendez-vous et les images qui font vivre le club.' : section === 'news' ? 'Partagez les sorties, les rencontres et les nouvelles du club.' : section === 'photos' ? 'Créez un album, puis ajoutez les photos et vidéos à partager sur le site.' : section === 'agenda' ? 'Tous les rendez-vous de la saison, au même endroit.' : section === 'club' ? 'Les informations que les visiteurs retrouvent sur le site.' : section === 'members' ? 'Les membres, leurs diplômes et leurs dossiers. Réservé aux administrateurs.' : section === 'participations' ? 'Les participants, les acomptes et les soldes. Un suivi réservé aux administrateurs.' : section === 'documents' ? 'Les formulaires à télécharger et les dossiers du club.' : section === 'access' ? 'Choisissez les responsables autorisés à intervenir.' : 'Votre accès à la publication et les réponses utiles.'}</p></div>{!!snapshot && primaryAction}</div>
         {section === 'agenda' && <div className="adm-tabs" aria-label="Agenda à administrer">{([['public', 'Public'], ['members', 'Membres'], ['cordir', 'CODIR'], ['training', 'Entraînement']] as const).map(([scope, label]) => <button key={scope} aria-pressed={agendaScope === scope} disabled={saving || privateClub.busy} onClick={() => setAgendaScope(scope)}>{scope !== 'public' && <LockKeyhole size={15}/>} {label}</button>)}</div>}
         {section === 'agenda' && agendaScope !== 'public' && <PrivateAgendaPanel key={agendaScope} audience={agendaScope}/>}
         {section === 'participations' && <OutingAdminPanel events={snapshot?.settings.events || []} onOpenAgenda={() => navigate('agenda')}/>}
@@ -416,8 +472,8 @@ function AdminWorkspace({ session, onSessionEnd }: { session: AdminSession; onSe
         {section === 'access' && <AccessPanel members={privateClub.snapshot?.members.filter(member => !member.archived) || []} onBusyChange={setAccessBusy}/>}
         {section !== 'members' && section !== 'participations' && section !== 'access' && !(section === 'agenda' && agendaScope !== 'public') && (snapshot && <>
           {section === 'dashboard' && <>
-            <div className="adm-quick-actions"><button onClick={() => openEditor({ kind: 'news', value: newNews() })}><span><FilePenLine size={22}/></span><div><strong>Écrire une actualité</strong><small>Un récit, une annonce, une sortie</small></div><Plus size={18}/></button><button onClick={() => { setUploadOpen(true); setUploadError(''); }}><span><ImagePlus size={22}/></span><div><strong>Ajouter des photos</strong><small>Pour le site et les albums</small></div><Plus size={18}/></button><button onClick={() => openEditor({ kind: 'event', value: emptyEvent(snapshot.settings) })}><span><CalendarDays size={22}/></span><div><strong>Créer un événement</strong><small>Une date à partager au club</small></div><Plus size={18}/></button></div>
-            <div className="adm-stats"><button onClick={() => navigate('news')}><Newspaper size={21}/><strong>{snapshot.news.length + snapshot.settings.featuredNews.length}</strong><span>actualités et récits à la une</span></button><button onClick={() => navigate('agenda')}><CalendarDays size={21}/><strong>{upcoming.length}</strong><span>rendez-vous à venir</span></button><button onClick={() => navigate('photos')}><Images size={21}/><strong>{snapshot.media.length}</strong><span>images dans la bibliothèque</span></button></div>
+            <div className="adm-quick-actions"><button onClick={() => openEditor({ kind: 'news', value: newNews() })}><span><FilePenLine size={22}/></span><div><strong>Écrire une actualité</strong><small>Un récit, une annonce, une sortie</small></div><Plus size={18}/></button><button onClick={() => navigate('photos')}><span><ImagePlus size={22}/></span><div><strong>Gérer les albums</strong><small>Photos et vidéos du club</small></div><ChevronRight size={18}/></button><button onClick={() => openEditor({ kind: 'event', value: emptyEvent(snapshot.settings) })}><span><CalendarDays size={22}/></span><div><strong>Créer un événement</strong><small>Une date à partager au club</small></div><Plus size={18}/></button></div>
+            <div className="adm-stats"><button onClick={() => navigate('news')}><Newspaper size={21}/><strong>{snapshot.news.length + snapshot.settings.featuredNews.length}</strong><span>actualités et récits à la une</span></button><button onClick={() => navigate('agenda')}><CalendarDays size={21}/><strong>{upcoming.length}</strong><span>rendez-vous à venir</span></button><button onClick={() => navigate('photos')}><Images size={21}/><strong>{albums.length}</strong><span>albums de photos et vidéos</span></button></div>
             <div className="adm-dashboard-grid"><section className="adm-panel"><div className="adm-panel-title"><div><span className="adm-eyebrow">LE PROGRAMME</span><h2>Les prochains rendez-vous</h2></div><button className="adm-text-button" onClick={() => navigate('agenda')}>Tout l’agenda</button></div>{upcoming.length ? upcoming.slice(0, 4).map(event => <button className="adm-event-row" key={event.id} onClick={() => openEditor({ kind: 'event', value: event, index: snapshot.settings.events.findIndex(e => e.id === event.id) })}><span className="adm-date-badge"><strong>{Number(event.date.slice(8))}</strong><small>{new Intl.DateTimeFormat('fr-FR', { month: 'short' }).format(new Date(`${event.date}T12:00:00Z`))}</small></span><span className="adm-event-copy"><small className={`adm-category adm-category-${event.calendarCategory}`}>{event.category}</small><strong>{event.title}</strong><small>{event.startTime ? event.startTime.replace(':', ' h ') : event.timeLabel}</small></span><Pencil size={16}/></button>) : <p className="adm-muted">Aucun rendez-vous à venir dans cette saison.</p>}</section><section className="adm-panel adm-season-card"><span className="adm-eyebrow">LE CLUB AU QUOTIDIEN</span><h2>Saison {snapshot.settings.season.name}</h2><p>{snapshot.settings.contact.venueShort}</p><div className="adm-season-detail"><CalendarDays size={20}/><span>{snapshot.settings.contact.hoursSummary}</span></div><p className="adm-muted">{snapshot.settings.contact.hoursLines.join(' · ')}</p><button className="adm-btn adm-btn-subtle" onClick={() => { navigate('club'); setClubTab('contact'); }}>Modifier les informations</button><div className="adm-connection-summary"><LockKeyhole size={16}/><span>{identity ? `Connecté avec ${identity.login}` : 'Vous consultez le contenu public.'}{!identity && <button onClick={connect}>Se connecter pour enregistrer</button>}</span></div></section></div>
             <section className="adm-panel adm-featured-dashboard"><div className="adm-panel-title"><div><span className="adm-eyebrow">SUR LE SITE</span><h2>À la une</h2></div><button className="adm-text-button" onClick={() => { navigate('news'); setNewsTab('featured'); }}>Gérer les actualités</button></div><div className="adm-story-grid">{snapshot.settings.featuredNews.map((item, index) => <button key={`${index}-${item.title}`} className="adm-story-card" onClick={() => openEditor({ kind: 'featured', value: item, index })}><MediaImage path={item.image}/><span><small>{item.date}</small><strong>{item.title}</strong><span className="adm-card-edit"><Pencil size={14}/>Modifier le récit</span></span></button>)}</div></section>
           </>}
@@ -426,17 +482,7 @@ function AdminWorkspace({ session, onSessionEnd }: { session: AdminSession; onSe
             {newsTab === 'featured' ? <div className="adm-news-grid">{snapshot.settings.featuredNews.map((item, index) => ({ item, index })).filter(({ item }) => item.title.toLocaleLowerCase('fr').includes(query.toLocaleLowerCase('fr'))).map(({ item, index }) => <article className="adm-news-card" key={index}><MediaImage path={item.image} alt={item.alt}/><div><span className="adm-tag">À la une</span><p className="adm-muted">{item.date} · {item.category}</p><h2>{item.title}</h2><p>{item.summary}</p><button className="adm-btn adm-btn-subtle" onClick={() => openEditor({ kind: 'featured', value: item, index })}><Pencil size={16}/>Modifier</button></div></article>)}</div> : snapshot.news.length ? <div className="adm-panel adm-list">{snapshot.news.filter(item => item.data.title.toLocaleLowerCase('fr').includes(query.toLocaleLowerCase('fr'))).map(record => <button className="adm-content-row" key={record.id} onClick={() => openEditor({ kind: 'news', value: record.data, record })}><MediaImage path={record.data.image}/><span><small>{dateText(record.data.date)}</small><strong>{record.data.title}</strong><span>{record.data.excerpt}</span></span><Pencil size={18}/></button>)}</div> : <Empty title="Le prochain récit est à vous." action={<button className="adm-btn" onClick={() => openEditor({ kind: 'news', value: newNews() })}><Plus size={17}/>Écrire une actualité</button>}>Les récits existants sont dans « À la une ». Les nouveaux articles publiés ici auront leur propre page sur le site.</Empty>}
           </>}
           {section === 'photos' && <>
-            <div className="adm-media-actions"><button className="adm-btn adm-btn-subtle" onClick={() => openEditor({ kind: 'photo', value: { ...newPhoto(), album: selectedAlbum } })}><ImagePlus size={17}/>Créer une fiche photo</button><a className="adm-text-link" href={siteUrl('/photos-videos/')} target="_blank" rel="noopener noreferrer"><Eye size={17}/>Voir Photos & vidéos <ExternalLink size={14}/></a></div>
-            <div className="adm-toolbar"><div className="adm-tabs" aria-label="Présentation des médias"><button aria-pressed={photoTab === 'albums'} onClick={() => setPhotoTab('albums')}>Photos & vidéos <span>{snapshot.photos.length}</span></button><button aria-pressed={photoTab === 'library'} onClick={() => setPhotoTab('library')}>Photothèque <span>{snapshot.media.length}</span></button></div><label className="adm-search"><Search size={18}/><input aria-label="Rechercher une photo ou une vidéo" value={query} onChange={event => setQuery(event.target.value)} placeholder={photoTab === 'library' ? 'Rechercher une image' : 'Rechercher dans les albums'}/></label></div>
-            {photoTab === 'library' ? <>
-              <p className="adm-media-explainer">Les images déjà présentes sur le site. Ouvrez une image pour la réutiliser dans un album ou une actualité.</p>
-              <div className="adm-filter-line"><label>Afficher <select aria-label="Filtrer la bibliothèque" value={mediaFilter} onChange={event => setMediaFilter(event.target.value)}><option value="all">Toutes les images</option><option value="news">Photos des actualités</option><option value="imports">Images importées</option><option value="archives">Photos des archives</option></select></label><span>{filteredMedia.length} image{filteredMedia.length > 1 ? 's' : ''}</span></div>
-              <div className="adm-media-grid">{filteredMedia.map(asset => <button key={asset.path} className="adm-media-card" onClick={() => setPreviewMedia(asset)}><MediaImage path={asset.path} alt={mediaTitle(asset, snapshot)}/><span><strong>{mediaTitle(asset, snapshot)}</strong><small>{asset.path.startsWith('/media/archive/') ? 'Archives du club' : 'Bibliothèque du site'}</small></span></button>)}</div>
-              {!filteredMedia.length && <Empty title="Aucune photo trouvée.">Essayez un autre mot ou une autre catégorie.</Empty>}
-            </> : <>
-              <div className="adm-filter-line adm-album-filters"><div><label>Album <select aria-label="Choisir un album" value={selectedAlbum} onChange={event => setSelectedAlbum(event.target.value)}><option value="">Tous les albums</option>{albums.map(album => <option key={album}>{album}</option>)}</select></label><label>Type <select aria-label="Choisir un type de média" value={photoKindFilter} onChange={event => setPhotoKindFilter(event.target.value as 'all' | 'photo' | 'video')}><option value="all">Photos et vidéos</option><option value="photo">Photos</option><option value="video">Vidéos</option></select></label></div><span>{albumMedia.length} média{albumMedia.length > 1 ? 's' : ''}</span></div>
-              {!snapshot.photos.length ? <Empty title="Le premier album commence ici." action={<div className="adm-empty-actions"><button className="adm-btn" onClick={() => { setUploadOpen(true); setUploadAlbum(''); setUploadError(''); }}><ImagePlus size={18}/>Ajouter des photos</button><button className="adm-btn adm-btn-subtle" onClick={() => openEditor({ kind: 'photo', value: newVideo() })}><Video size={18}/>Ajouter une vidéo</button></div>}>Donnez le même nom d’album aux photos et vidéos d’une sortie. Pour réutiliser une image du site, créez une fiche photo ou ouvrez la photothèque.</Empty> : albumMedia.length ? <div className="adm-media-grid">{albumMedia.map(record => <button className="adm-media-card" key={record.id} onClick={() => openEditor({ kind: 'photo', value: record.data, record })}><AlbumMediaThumbnail value={record.data}/><span><strong>{record.data.title}</strong><small>{record.data.album || 'Sans album'}</small>{record.data.date && <small>{dateText(record.data.date)}</small>}<span className="adm-card-edit"><Pencil size={13}/>Modifier la fiche</span></span></button>)}</div> : <Empty title="Aucun média pour cette sélection." action={<button className="adm-btn adm-btn-subtle" onClick={() => { setSelectedAlbum(''); setPhotoKindFilter('all'); setQuery(''); }}>Afficher tous les médias</button>}>Changez d’album, de type ou de recherche.</Empty>}
-            </>}
+            {activeAlbum ? <AlbumDetails album={activeAlbum} query={query} kind={photoKindFilter} onQueryChange={setQuery} onKindChange={setPhotoKindFilter} onBack={() => openAlbum(null)} onRename={() => openEditor({ kind: 'album', value: { title: activeAlbum.title }, previousTitle: activeAlbum.title, record: activeAlbum.record })} onAddPhotos={() => openUploads(activeAlbum.title)} onAddVideo={() => openEditor({ kind: 'photo', value: newVideo(activeAlbum.title) })} onEdit={record => openEditor({ kind: 'photo', value: { ...record.data, album: activeAlbum.title }, record })} busy={saving || preparingUpload}/> : <AlbumsOverview albums={albums} query={query} onQueryChange={setQuery} onOpen={openAlbum} onCreate={() => openEditor({ kind: 'album', value: { title: '' } })} busy={saving || preparingUpload}/>}
           </>}
           {section === 'agenda' && <>
             <div className="adm-toolbar"><div className="adm-tabs" aria-label="Vue de l’agenda"><button aria-pressed={agendaView === 'month'} onClick={() => setAgendaView('month')}>Mois</button><button aria-pressed={agendaView === 'list'} onClick={() => setAgendaView('list')}>Liste</button></div><label className="adm-search"><Search size={18}/><input aria-label="Rechercher un événement" value={query} onChange={event => setQuery(event.target.value)} placeholder="Rechercher un événement"/></label><select aria-label="Catégorie d’événement" className="adm-filter-select" value={category} onChange={event => setCategory(event.target.value)}><option value="all">Toutes les activités</option>{Object.entries(CATEGORIES).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></div>
@@ -453,18 +499,36 @@ function AdminWorkspace({ session, onSessionEnd }: { session: AdminSession; onSe
         <footer className="adm-footer"><span>Les Hippocampes du Robec · Administration du site</span><a href={PUBLIC_SITE}>Retour au site</a></footer>
       </main>
     </div>
-    {editor && <Dialog title={editorTitle(editor)} onClose={closeEditor} busy={saving} footer={<><span className="adm-save-state">{saving ? 'Enregistrement en cours…' : dirty ? 'Modifications non enregistrées' : 'Contenu chargé'}</span><div>{((editor.kind === 'news' || editor.kind === 'photo') && editor.record || (editor.kind === 'event' || editor.kind === 'featured') && editor.index !== undefined) && <button className="adm-icon-btn adm-danger" type="button" aria-label={editor.kind === 'photo' ? 'Retirer la fiche de la galerie' : 'Supprimer ce contenu'} disabled={saving} onClick={askDelete}><Trash2 size={18}/></button>}<button className="adm-btn adm-btn-subtle" type="button" disabled={saving} onClick={closeEditor}>Annuler</button><button className="adm-btn" type="submit" form="admin-editor" disabled={saving || !dirty}>{saving ? <LoaderCircle size={17} className="adm-spin"/> : <Check size={17}/>}Enregistrer sur GitHub</button></div></>}>
+    {editor && <Dialog title={editorTitle(editor)} compact={editor.kind === 'album'} onClose={closeEditor} busy={saving} footer={<>
+      <span className="adm-save-state">{saving ? 'Enregistrement en cours…' : dirty ? 'Modifications non enregistrées' : 'Contenu chargé'}</span>
+      <div>{((editor.kind === 'news' || editor.kind === 'photo') && editor.record || (editor.kind === 'event' || editor.kind === 'featured') && editor.index !== undefined || canDeleteAlbum) && <button className="adm-icon-btn adm-danger" type="button" aria-label={editor.kind === 'album' ? 'Supprimer cet album vide' : editor.kind === 'photo' ? 'Retirer la fiche de la galerie' : 'Supprimer ce contenu'} title={editor.kind === 'album' ? 'Supprimer cet album vide' : 'Retirer ce contenu'} disabled={saving} onClick={askDelete}><Trash2 size={18}/></button>}
+        <button className="adm-btn adm-btn-subtle" type="button" disabled={saving} onClick={closeEditor}>Annuler</button>
+        <button className="adm-btn" type="submit" form="admin-editor" disabled={saving || !dirty}>{saving ? <LoaderCircle size={17} className="adm-spin"/> : <Check size={17}/>} {editor.kind === 'album' ? editor.previousTitle === undefined ? 'Créer l’album' : 'Enregistrer le nom' : editor.kind === 'photo' ? editor.record ? 'Enregistrer les modifications' : editor.value.kind === 'video' ? 'Publier la vidéo' : 'Publier la photo' : 'Enregistrer sur GitHub'}</button>
+      </div>
+    </>}>
       <form id="admin-editor" onSubmit={saveEditor}><fieldset className="adm-fieldset" disabled={saving}>{error && <div className="adm-error" role="alert">{error}{recoveryAvailable && <p><button className="adm-btn adm-btn-subtle" type="button" onClick={() => void exportAndReload()}>Exporter ma saisie et recharger GitHub</button></p>}</div>}
         {editor.kind === 'news' && <NewsEditor value={editor.value} onChange={value => setEditor({ ...editor, value })} media={namedMedia} onPickImage={() => { setPickerQuery(''); setPickerOpen(true); }}/>}
-        {editor.kind === 'photo' && <PhotoEditor value={editor.value} onChange={value => setEditor({ ...editor, value })} media={namedMedia} onPickImage={() => { setPickerQuery(''); setPickerOpen(true); }}/>}
+        {editor.kind === 'album' && <div className="adm-section"><label className="adm-field"><span>Nom de l’album</span><input value={editor.value.title} onChange={event => setEditor({ ...editor, value: { title: event.target.value } })} placeholder="Ex. Sortie à Conflans — juin 2027" required maxLength={160} autoFocus/></label><p className="adm-form-note">{editor.previousTitle === undefined ? 'Vous pourrez ensuite ajouter vos photos et vos vidéos. Un album vide reste dans l’administration jusqu’à son premier ajout.' : 'Le nouveau nom sera appliqué à toutes les photos et vidéos de cet album.'}</p></div>}
+        {editor.kind === 'photo' && <PhotoEditor value={editor.value} onChange={value => setEditor({ ...editor, value })} media={namedAlbumMedia} albums={getAdminAlbums(editor.base).map(album => album.title).filter(Boolean)} onPickImage={() => { setPickerQuery(''); setPickerOpen(true); }}/>}
         {editor.kind === 'event' && <EventEditor value={editor.value} onChange={value => setEditor({ ...editor, value })} season={editor.base.settings.season}/>}
         {editor.kind === 'featured' && <FeaturedEditor value={editor.value} onChange={value => setEditor({ ...editor, value })} media={namedMedia}/>}
         {editor.kind === 'club' && <ClubEditor value={editor.value} onChange={value => setEditor({ ...editor, value })} tab={editor.tab}/>}
       </fieldset></form>
     </Dialog>}
-    {previewMedia && snapshot && <Dialog title={mediaTitle(previewMedia, snapshot)} onClose={() => setPreviewMedia(null)} footer={<><button className="adm-btn adm-btn-subtle" onClick={() => openEditor({ kind: 'news', value: newNews(previewMedia.path) })}><FilePenLine size={17}/>Utiliser dans une actualité</button><button className="adm-btn" onClick={() => openEditor({ kind: 'photo', value: { ...newPhoto(previewMedia.path), album: selectedAlbum, title: mediaTitle(previewMedia, snapshot), alt: mediaTitle(previewMedia, snapshot) } })}><Plus size={17}/>Ajouter à un album</button></>}><MediaImage className="adm-media-preview" path={previewMedia.path} alt={mediaTitle(previewMedia, snapshot)}/><p className="adm-form-note">Cette image est déjà disponible sur le site. Vous pouvez la réutiliser dans une actualité ou l’ajouter à un album.</p></Dialog>}
-    {pickerOpen && editor && snapshot && <Dialog title="Choisir une photo" onClose={() => setPickerOpen(false)}><label className="adm-search"><Search size={18}/><input aria-label="Rechercher dans la photothèque" value={pickerQuery} onChange={event => setPickerQuery(event.target.value)} placeholder="Rechercher une photo"/></label><div className="adm-picker-grid">{snapshot.media.filter(asset => mediaTitle(asset, snapshot).toLocaleLowerCase('fr').includes(pickerQuery.toLocaleLowerCase('fr'))).map(asset => <button key={asset.path} type="button" onClick={() => { if (editor.kind === 'news') setEditor({ ...editor, value: { ...editor.value, image: asset.path } }); if (editor.kind === 'photo') setEditor({ ...editor, value: { ...editor.value, image: asset.path } }); setPickerOpen(false); }}><MediaImage path={asset.path}/><span>{mediaTitle(asset, snapshot)}</span></button>)}</div></Dialog>}
-    {uploadOpen && <Dialog title="Ajouter des photos" onClose={closeUploads} busy={saving || preparingUpload} footer={<><span className="adm-save-state">{uploads.length ? `${uploads.length} photo${uploads.length > 1 ? 's' : ''} à importer` : 'JPG, PNG, WebP ou GIF · 5 Mo par photo'}</span><div><button className="adm-btn adm-btn-subtle" disabled={saving || preparingUpload} onClick={closeUploads}>Annuler</button><button className="adm-btn" form="admin-upload" type="submit" disabled={!uploads.length || saving || preparingUpload}>{saving ? <LoaderCircle className="adm-spin" size={18}/> : <Upload size={18}/>}Publier les photos</button></div></>}><form id="admin-upload" onSubmit={publishUploads}><fieldset className="adm-fieldset" disabled={saving || preparingUpload}><div className="adm-grid-two"><label className="adm-field">Nom de l’album<input value={uploadAlbum} onChange={event => setUploadAlbum(event.target.value)} placeholder="Ex. Sortie en mer — juin 2027" required maxLength={1000}/></label><label className="adm-field">Date de la sortie<input type="date" value={uploadDate} onChange={event => setUploadDate(event.target.value)}/></label></div><label className="adm-drop-zone" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); if (!saving && !preparingUpload) void addFiles(event.dataTransfer.files); }}><Upload size={28}/><strong>{preparingUpload ? 'Préparation des images…' : 'Choisir des photos ou les déposer ici'}</strong><span>Jusqu’à 20 photos et 20 Mo par envoi.</span><input type="file" aria-label="Choisir les photos à importer" accept="image/jpeg,image/png,image/webp,image/gif" multiple onChange={event => { if (event.target.files) void addFiles(event.target.files); event.target.value = ''; }}/></label>{uploadError && <div className="adm-error" role="alert">{uploadError}</div>}<div className="adm-upload-list">{uploads.map(item => <div className="adm-upload-row" key={item.id}><img src={item.preview} alt="Aperçu de la photo à importer"/><div><label className="adm-field">Titre<input required value={item.title} onChange={event => setUploads(uploads.map(photo => photo.id === item.id ? { ...photo, title: event.target.value } : photo))}/></label><label className="adm-field">Description de l’image<input required value={item.alt} onChange={event => setUploads(uploads.map(photo => photo.id === item.id ? { ...photo, alt: event.target.value } : photo))}/></label></div><button type="button" className="adm-icon-btn" aria-label={`Retirer ${item.title}`} onClick={() => { URL.revokeObjectURL(item.preview); setUploads(uploads.filter(photo => photo.id !== item.id)); }}><X size={18}/></button></div>)}</div><p className="adm-form-note">Les photos et leurs légendes seront enregistrées ensemble. Elles apparaîtront dans les albums après la publication du site.</p></fieldset></form></Dialog>}
-    {deleteRequest && <Dialog title="Retirer ce contenu du site ?" compact onClose={() => !saving && !validatingDeletion && setDeleteRequest(null)} busy={saving || validatingDeletion} footer={<><button className="adm-btn adm-btn-subtle" disabled={saving || validatingDeletion} onClick={() => setDeleteRequest(null)}>Annuler</button><button className="adm-btn adm-btn-danger" disabled={saving || validatingDeletion} onClick={() => void removeConfirmedContent()}>{saving || validatingDeletion ? <LoaderCircle className="adm-spin" size={17}/> : <Trash2 size={17}/>}Retirer du site</button></>}><p><strong>{deleteRequest.label}</strong></p><p>Le contenu sera retiré à la prochaine publication. L’historique GitHub conserve les versions précédentes. Les fichiers image restent dans la bibliothèque.</p>{error && <div className="adm-error" role="alert">{error}</div>}</Dialog>}
+    {pickerOpen && editor && snapshot && <Dialog title="Choisir une photo" onClose={() => setPickerOpen(false)}><label className="adm-search"><Search size={18}/><input aria-label="Rechercher une image disponible" value={pickerQuery} onChange={event => setPickerQuery(event.target.value)} placeholder="Rechercher une photo"/></label><div className="adm-picker-grid">{(editor.kind === 'photo' ? namedAlbumMedia : namedMedia).filter(asset => asset.name.toLocaleLowerCase('fr').includes(pickerQuery.toLocaleLowerCase('fr'))).map(asset => <button key={asset.path} type="button" onClick={() => { if (editor.kind === 'news') setEditor({ ...editor, value: { ...editor.value, image: asset.path } }); if (editor.kind === 'photo') setEditor({ ...editor, value: { ...editor.value, image: asset.path } }); setPickerOpen(false); }}><MediaImage path={asset.path}/><span>{asset.name}</span></button>)}</div></Dialog>}
+    {uploadOpen && uploadBase && <Dialog title="Ajouter des photos" onClose={closeUploads} busy={saving || preparingUpload} footer={<>
+      <span className="adm-save-state">{uploads.length + existingPhotos.length ? `${uploads.length + existingPhotos.length} photo${uploads.length + existingPhotos.length > 1 ? 's' : ''} à ajouter` : 'Choisissez les photos pour cet album'}</span>
+      <div><button className="adm-btn adm-btn-subtle" disabled={saving || preparingUpload} onClick={closeUploads}>Annuler</button><button className="adm-btn" form="admin-upload" type="submit" disabled={(!uploads.length && !existingPhotos.length) || saving || preparingUpload}>{saving ? <LoaderCircle className="adm-spin" size={18}/> : <Upload size={18}/>}Publier les photos</button></div>
+    </>}><form id="admin-upload" onSubmit={publishUploads}><fieldset className="adm-fieldset" disabled={saving || preparingUpload}>
+      <div className="adm-grid-two"><label className="adm-field"><span>Dans l’album</span><select value={uploadAlbum} onChange={event => { setUploadAlbum(event.target.value); setExistingPhotos([]); setUploadError(''); }} required>{uploadAlbums.map(album => <option key={adminAlbumKey(album.title)} value={album.title}>{album.title}</option>)}</select></label><label className="adm-field"><span>Date des photos — facultatif</span><input type="date" value={uploadDate} onChange={event => setUploadDate(event.target.value)}/></label></div>
+      <div className="adm-photo-source" role="group" aria-label="Origine des photos"><button type="button" aria-pressed={uploadSource === 'device'} onClick={() => setUploadSource('device')}><Upload size={17}/>Depuis mon appareil{uploads.length > 0 && <span>{uploads.length}</span>}</button><button type="button" aria-pressed={uploadSource === 'existing'} onClick={() => setUploadSource('existing')}><Images size={17}/>Images du site{existingPhotos.length > 0 && <span>{existingPhotos.length}</span>}</button></div>
+      {uploadError && <div className="adm-error" role="alert">{uploadError}</div>}
+      {uploadSource === 'device' ? <>
+        <label className="adm-drop-zone" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); if (!saving && !preparingUpload) void addFiles(event.dataTransfer.files); }}><Upload size={28}/><strong>{preparingUpload ? 'Préparation des images…' : 'Choisir des photos ou les déposer ici'}</strong><span>JPG, PNG, WebP ou GIF · 5 Mo par photo.<br/>Jusqu’à 20 photos et 20 Mo par envoi.</span><input type="file" aria-label="Choisir les photos à importer" accept="image/jpeg,image/png,image/webp,image/gif" multiple onChange={event => { if (event.target.files) void addFiles(event.target.files); event.target.value = ''; }}/></label>
+        <div className="adm-upload-list">{uploads.map(item => <div className="adm-upload-row" key={item.id}><img src={item.preview} alt="Aperçu de la photo à importer"/><div><label className="adm-field"><span>Titre</span><input required value={item.title} maxLength={220} onChange={event => setUploads(uploads.map(photo => photo.id === item.id ? { ...photo, title: event.target.value } : photo))}/></label><label className="adm-field"><span>Description de l’image</span><input required value={item.alt} maxLength={500} onChange={event => setUploads(uploads.map(photo => photo.id === item.id ? { ...photo, alt: event.target.value } : photo))}/></label></div><button type="button" className="adm-icon-btn" aria-label={`Retirer ${item.title}`} onClick={() => { URL.revokeObjectURL(item.preview); setUploads(uploads.filter(photo => photo.id !== item.id)); }}><X size={18}/></button></div>)}</div>
+      </> : <ExistingAlbumPhotos media={uploadMedia} selected={existingPhotos} alreadyUsed={usedAlbumImages} onToggle={toggleExistingPhoto} busy={saving || preparingUpload}/>}
+      <p className="adm-form-note">Les photos sélectionnées seront ajoutées à cet album. Elles apparaîtront sur la page Photos & vidéos après la publication du site.</p>
+    </fieldset></form></Dialog>}
+    {deleteRequest && <Dialog title={deleteRequest.albumTitle !== undefined ? 'Supprimer cet album vide ?' : 'Retirer ce contenu du site ?'} compact onClose={() => !saving && !validatingDeletion && setDeleteRequest(null)} busy={saving || validatingDeletion} footer={<><button className="adm-btn adm-btn-subtle" disabled={saving || validatingDeletion} onClick={() => setDeleteRequest(null)}>Annuler</button><button className="adm-btn adm-btn-danger" disabled={saving || validatingDeletion} onClick={() => void removeConfirmedContent()}>{saving || validatingDeletion ? <LoaderCircle className="adm-spin" size={17}/> : <Trash2 size={17}/>} {deleteRequest.albumTitle !== undefined ? 'Supprimer l’album vide' : 'Retirer du site'}</button></>}><p><strong>{deleteRequest.label}</strong></p><p>{deleteRequest.albumTitle !== undefined ? 'Cet album ne contient aucune photo ni vidéo. Seul l’album vide sera supprimé.' : 'Le contenu sera retiré à la prochaine publication. Les fichiers image restent disponibles pour les autres pages du site.'}</p>{error && <div className="adm-error" role="alert">{error}</div>}</Dialog>}
   </div>;
 }
