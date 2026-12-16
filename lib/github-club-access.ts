@@ -43,7 +43,7 @@ export class GitHubClubAccessClient {
   constructor(token: string, fetcher: typeof fetch = fetch) {
     const value = token.trim();
     if (!/^github_pat_[A-Za-z0-9_]{20,250}$/.test(value)) invalid('Pour gérer les droits, utilisez un jeton à accès fin du propriétaire Leshippocampesdurobec.');
-    this.#token = value; this.#fetch = fetcher;
+    this.#token = value; this.#fetch = fetcher.bind(globalThis);
   }
   destroy() { this.#token = ''; this.#connected = false; this.#controller.abort(); }
   async #request(path: string, method = 'GET', body?: unknown, allow404 = false): Promise<{ status: number; data: unknown }> {
